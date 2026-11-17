@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL75"
-VERSION_FECHA = "2026-10-28"
+VERSION       = "COL77"
+VERSION_FECHA = "2026-11-17"
 
 config = {
     "MONEDA":               "USDT",
@@ -193,6 +193,15 @@ config = {
     "INV_BANDA_MAX":        60,
     "INV_DURO_MIN":         30,
     "INV_DURO_MAX":         70,
+    # ── COL77: bajar la factura de Railway (pedido 17-nov) ──
+    # Reciclado diario del worker: la RAM del monitor sube desde el deploy y
+    # nunca baja (medido 17-nov: 0,85 GB recien subido -> 1,41 GB a los 20
+    # dias). Railway cobra la RAM (~10 USD por GB-mes). 1 = prendido.
+    "RECICLAR_DIARIO":      1,
+    "RECICLAR_HORA":        "04:30",   # hora Chile; despues del backup de las 04:00
+    # Colector de Bybit: 1 = prendido (como siempre). 0 = no consulta, no
+    # guarda y suelta su estado en memoria. La purga diaria de su tabla sigue.
+    "COLECTOR_BYBIT":       1,
 }
 config_lock = threading.Lock()
 
@@ -249,6 +258,9 @@ CONFIG_TYPE_MAP = {
     "INV_BANDA_MAX":        float,
     "INV_DURO_MIN":         float,
     "INV_DURO_MAX":         float,
+    "RECICLAR_DIARIO":      int,
+    "RECICLAR_HORA":        str,
+    "COLECTOR_BYBIT":       int,
 }
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
@@ -2876,6 +2888,20 @@ def ciclo_colector_bybit():
                 except Exception as e:
                     print(f"[BYBIT purga] {e}")
                 _ultima_purga = hoy
+            # COL77 — apagable desde config (COLECTOR_BYBIT=0). Apagado no
+            # consulta Bybit ni guarda nada, y suelta lo que tenia en memoria.
+            # La purga de arriba sigue corriendo: la tabla se achica sola.
+            with config_lock:
+                _bybit_on = int(config.get("COLECTOR_BYBIT", 1) or 0)
+            if not _bybit_on:
+                if ultimo_estado_bybit or fill_tracker_bybit.est or fill_tracker_bybit.recent_fills:
+                    with data_lock:
+                        ultimo_estado_bybit.clear()
+                    fill_tracker_bybit.est.clear()
+                    fill_tracker_bybit.recent_fills.clear()
+                    print("[BYBIT] apagado por config (COLECTOR_BYBIT=0): no consulta ni guarda")
+                time.sleep(60)
+                continue
             raw_compra = obtener_anuncios_bybit("BUY")
             raw_venta  = obtener_anuncios_bybit("SELL")
             with config_lock:
@@ -13956,7 +13982,10 @@ function fecha(t) { return t ? new Date(String(t).replace(" ", "T")) : null; }
 function cargarHist() {
   fetch("/api/brecha_historia?horas=" + Math.max(3, HORAS), { cache: "no-store" })
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (j) { if (j && j.puntos) { HIST = j; if (D) { pintarFichas(); pintarTiempo(); } } })
+    .then(function (j) {
+      if (!j || !j.puntos || (j.horas || 0) < Math.max(3, HORAS)) return;
+      HIST = j; if (D) { pintarFichas(); pintarTiempo(); }
+    })
     .catch(function () {});
 }
 
@@ -14097,7 +14126,7 @@ function pintarTiempo() {
     return '<button class="chip' + (h === HORAS ? " y" : "") + '" type="button" onclick="horasElegir(' + h + ')">' + h + " h</button>";
   }).join("");
   var svg = $("tSvg");
-  if (!HIST) { svg.innerHTML = ""; $("tRes").textContent = "Cargando la historia…"; return; }
+  if (!HIST || (HIST.horas || 0) < HORAS) { svg.innerHTML = ""; $("tRes").textContent = "Cargando las últimas " + HORAS + " horas…"; return; }
 
   var ahora = fecha(D.timestamp) || new Date(), desde = new Date(ahora.getTime() - HORAS * 3600000);
   var W = 340, H = 214, L = 28, R = 10, T = 22, B = 20;
@@ -14176,7 +14205,7 @@ function pintarTiempo() {
   r += "<br>En " + HORAS + " h: máx " + fx(mx.v, 1) + " $ a las " + hhmm(mx.t) + " · mín " + fx(mn.v, 1) + " $ a las " + hhmm(mn.t) +
     "<br>Por encima de la comisión el " + Math.round(arriba) + "% del rato";
   var huecos = P.filter(function (p) { return p.v == null; }).length;
-  if (huecos) r += ' <span style="color:#848E9C">· ' + huecos + " fotos sin punta</span>";
+  if (huecos) r += ' <span style="color:#848E9C">· ' + huecos + (huecos === 1 ? " foto" : " fotos") + " sin punta</span>";
   $("tRes").innerHTML = r;
 }
 
@@ -16095,6 +16124,64 @@ def _csv_de_tabla(cur, tabla, dias=None):
     return buf.getvalue(), n
 
 
+def _limpiar_backups_viejos():
+    """COL77 — borra ZIPs temporales de backups que quedaron a medias (el
+    cliente corto la descarga, el worker se reinicio). Mas de 1 hora = viejo."""
+    import tempfile, glob
+    for f in glob.glob(os.path.join(tempfile.gettempdir(), "p2p_backup_*.zip")):
+        try:
+            if time.time() - os.path.getmtime(f) > 3600:
+                os.remove(f)
+        except OSError:
+            pass
+
+
+def _csv_de_tabla_a_zip(conn, z, nombre, tabla, dias=None):
+    """COL77 — lo mismo que _csv_de_tabla (mismas columnas, mismo filtro, mismo
+    formato) pero escribiendo directo dentro del ZIP y leyendo la tabla de a
+    20.000 filas con un cursor del lado del servidor. Nunca tiene la tabla
+    entera en memoria. Devuelve la cantidad de filas, o None si la tabla no
+    tiene columnas."""
+    import csv, io, re
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = %s
+            ORDER BY ordinal_position
+        """, [tabla])
+        cols = [r[0] for r in cur.fetchall()]
+    if not cols:
+        return None
+    sel = ", ".join('"%s"' % c for c in cols)
+    sql = 'SELECT %s FROM "%s"' % (sel, tabla)
+    params = []
+    col_ts = EXPORT_VENTANA.get(tabla)
+    if col_ts and dias:
+        sql += ' WHERE "%s" >= NOW() - (%%s || \' days\')::INTERVAL' % col_ts
+        params.append(dias)
+        sql += ' ORDER BY "%s" DESC' % col_ts
+    # El ORDER BY del detalle lo resuelve el indice de snapshot_timestamp
+    # (Index Scan Backward con cursor): no ordena en el disco de la base. Con
+    # la consulta comun de COL76 Postgres a veces ordenaba en disco, y con el
+    # volumen casi lleno fallaba ("No space left on device", medido 17-nov) y
+    # arrastraba a las tablas siguientes. Ademas cada tabla va en su propia
+    # transaccion: si una falla, las demas igual salen.
+    n = 0
+    with z.open(nombre, "w", force_zip64=True) as crudo:
+        txt = io.TextIOWrapper(crudo, encoding="utf-8", newline="")
+        w = csv.writer(txt)
+        w.writerow(cols)
+        with conn.cursor(name="exp_" + re.sub(r"[^a-z0-9_]", "_", tabla.lower())) as cur:
+            cur.itersize = 20000
+            cur.execute(sql, params)
+            for r in cur:
+                w.writerow(["" if v is None else (str(v)[:19] if isinstance(v, datetime) else v) for v in r])
+                n += 1
+        txt.flush()
+        txt.detach()
+    return n
+
+
 @app.route("/api/export/todo")
 def api_export_todo():
     """Backup COMPLETO en un clic: ZIP con TODAS las tablas de la base.
@@ -16110,23 +16197,33 @@ def api_export_todo():
     # nombres lindos para las dos de detalle (compatibilidad con los backups viejos)
     ALIAS = {"snapshots_detalle": "binance", "snapshots_detalle_bybit": "bybit"}
 
-    zbuf = io.BytesIO()
+    # COL77 — el ZIP se arma en un ARCHIVO temporal y las tablas se leen de a
+    # 20.000 filas (cursor del lado del servidor). Antes iba entero en memoria:
+    # el ZIP (~24 MB) + cada CSV completo como texto -> picos de RAM en cada
+    # backup, y Railway cobra la RAM. Se manda en pedazos y se borra al terminar.
+    import tempfile
+    _limpiar_backups_viejos()
+    fd, ruta_zip = tempfile.mkstemp(prefix="p2p_backup_", suffix=".zip")
+    os.close(fd)
     resumen, fallos = [], []
-    with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(ruta_zip, "w", zipfile.ZIP_DEFLATED) as z:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                for tabla in _tablas_de_la_base(cur):
-                    nombre = ALIAS.get(tabla, tabla)
-                    try:
-                        contenido, n = _csv_de_tabla(cur, tabla, dias)
-                        if contenido is None:
-                            continue
-                        z.writestr(f"{nombre}_{hoy}.csv", contenido)
-                        ventana = f"ultimos {dias} dias" if tabla in EXPORT_VENTANA else "TABLA COMPLETA"
-                        resumen.append(f"  {nombre}_{hoy}.csv    {n:>9,} filas   ({ventana})")
-                    except Exception as e:
-                        fallos.append(f"  {tabla}: {e}")
-                        print(f"[export todo {tabla}]", e)
+                tablas = _tablas_de_la_base(cur)
+            conn.commit()
+            for tabla in tablas:
+                nombre = ALIAS.get(tabla, tabla)
+                try:
+                    n = _csv_de_tabla_a_zip(conn, z, f"{nombre}_{hoy}.csv", tabla, dias)
+                    conn.commit()
+                    if n is None:
+                        continue
+                    ventana = f"ultimos {dias} dias" if tabla in EXPORT_VENTANA else "TABLA COMPLETA"
+                    resumen.append(f"  {nombre}_{hoy}.csv    {n:>9,} filas   ({ventana})")
+                except Exception as e:
+                    conn.rollback()
+                    fallos.append(f"  {tabla}: {e}")
+                    print(f"[export todo {tabla}]", e)
         leeme = [
             "BACKUP COMPLETO — P2P Monitor (Union Austral)",
             f"Generado: {datetime.now(SANTIAGO_TZ).strftime('%Y-%m-%d %H:%M')} (hora Chile)   Version: {VERSION}",
@@ -16150,9 +16247,24 @@ def api_export_todo():
             "lo que no este en este ZIP a esa altura, se pierde.",
         ]
         z.writestr("LEEME.txt", "\n".join(leeme))
-    zbuf.seek(0)
-    return Response(zbuf.getvalue(), mimetype="application/zip",
-                    headers={"Content-Disposition": f"attachment; filename=backup_p2p_{hoy}.zip"})
+    tam = os.path.getsize(ruta_zip)
+
+    def _mandar():
+        try:
+            with open(ruta_zip, "rb") as f:
+                while True:
+                    trozo = f.read(65536)
+                    if not trozo:
+                        break
+                    yield trozo
+        finally:
+            try:
+                os.remove(ruta_zip)
+            except OSError:
+                pass
+    return Response(_mandar(), mimetype="application/zip", direct_passthrough=True,
+                    headers={"Content-Disposition": f"attachment; filename=backup_p2p_{hoy}.zip",
+                             "Content-Length": str(tam)})
 
 
 @app.route("/api/export/operativa")
@@ -16266,6 +16378,328 @@ def api_vaciar_listas():
     return jsonify({"ok": True, "msg": "Vaciando en segundo plano. En unos segundos baja el disco."})
 
 
+# ══════════════════════════════════════════════════════════════
+#  COL77 — RECICLADO DIARIO DEL WORKER (pedido 17-nov: bajar la factura)
+#  ------------------------------------------------------------
+#  La RAM del monitor sube desde el deploy y nunca baja (0,85 -> 1,41 GB en
+#  20 dias, medido con el conector de Railway). Railway cobra la RAM. Una vez
+#  por dia, a RECICLAR_HORA (Chile), el worker se manda SIGTERM a si mismo:
+#  gunicorn lo cierra ordenado y el master levanta uno NUEVO, que arranca
+#  limpio (_boot de nuevo). El master no carga la app, asi que no crece.
+#
+#  TRAMPA #8: _boot() corre una vez por worker. Aca el viejo SALE y recien
+#  despues el master levanta el nuevo: nunca hay dos colectores a la vez.
+#  Los hilos de los colectores son daemon: mueren con el proceso viejo.
+#  Si en 90 s el SIGTERM no lo cerro, sale a la fuerza (os._exit).
+#
+#  SOLO bajo gunicorn (Railway). Corriendo con "python app.py" no hay nadie
+#  que lo levante de nuevo, asi que ahi no recicla.
+# ══════════════════════════════════════════════════════════════
+ARRANQUE_WORKER = datetime.now(SANTIAGO_TZ)
+
+
+def _rss_mb():
+    """Memoria que ocupa este proceso (Linux). None si no se puede leer."""
+    try:
+        with open("/proc/self/status") as f:
+            for linea in f:
+                if linea.startswith("VmRSS:"):
+                    return round(int(linea.split()[1]) / 1024.0, 1)
+    except Exception:
+        return None
+    return None
+
+
+def _bajo_gunicorn():
+    import sys
+    return "gunicorn" in os.path.basename(str(sys.argv[0] if sys.argv else ""))
+
+
+def _proximo_reciclado(ahora, hhmm):
+    """La proxima RECICLAR_HORA. Si este worker arranco hace menos de 2 horas
+    de esa hora, salta al dia siguiente (no reciclar recien nacido)."""
+    try:
+        h, m = [int(x) for x in str(hhmm).strip().split(":")[:2]]
+        h, m = max(0, min(23, h)), max(0, min(59, m))
+    except (ValueError, TypeError):
+        h, m = 4, 30
+    obj = ahora.replace(hour=h, minute=m, second=0, microsecond=0)
+    if obj <= ahora:
+        obj += timedelta(days=1)
+    if obj - ARRANQUE_WORKER < timedelta(hours=2):
+        obj += timedelta(days=1)
+    return obj
+
+
+def ciclo_reciclar():
+    import signal
+    time.sleep(30)
+    while True:
+        try:
+            with config_lock:
+                activo = int(config.get("RECICLAR_DIARIO", 1) or 0)
+                hhmm = str(config.get("RECICLAR_HORA", "04:30") or "04:30")
+            if not activo or not _bajo_gunicorn():
+                time.sleep(600)
+                continue
+            ahora = datetime.now(SANTIAGO_TZ)
+            falta = (_proximo_reciclado(ahora, hhmm) - ahora).total_seconds()
+            if falta > 600:
+                time.sleep(600)          # re-lee la config cada 10 min
+                continue
+            time.sleep(max(0.0, falta))
+            with config_lock:
+                if not int(config.get("RECICLAR_DIARIO", 1) or 0):
+                    continue
+            rss = _rss_mb()
+            ts = datetime.now(SANTIAGO_TZ).strftime("%Y-%m-%d %H:%M:%S")
+            print(f"[RECICLAR] {ts}: reinicio diario del worker para soltar la RAM (ocupaba {rss} MB)")
+            try:
+                with get_conn() as conn:
+                    with conn.cursor() as cur:
+                        cur.executemany("""
+                            INSERT INTO config_persistente (clave, valor, actualizado)
+                            VALUES (%s, %s, %s)
+                            ON CONFLICT (clave) DO UPDATE
+                            SET valor = EXCLUDED.valor, actualizado = EXCLUDED.actualizado
+                        """, [("RECICLADO_ULTIMO", ts, ts), ("RECICLADO_RSS_MB", str(rss), ts)])
+                    conn.commit()
+            except Exception as e:
+                print(f"[RECICLAR guarda] {e}")
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(90)
+            print("[RECICLAR] el SIGTERM no cerro el worker en 90 s: salida forzada")
+            os._exit(0)
+        except Exception as e:
+            print(f"[RECICLAR] {e}")
+            time.sleep(600)
+
+
+@app.route("/api/reciclado")
+def api_reciclado():
+    """COL77 — estado del reciclado diario, para verificarlo sin Railway.
+    hueco_fotos_seg = segundos entre la ultima foto del colector ANTES de que
+    arrancara este worker y la primera DESPUES (tiene que ser < 300)."""
+    with config_lock:
+        activo = int(config.get("RECICLAR_DIARIO", 1) or 0)
+        hhmm = str(config.get("RECICLAR_HORA", "04:30") or "04:30")
+    ahora = datetime.now(SANTIAGO_TZ)
+    out = {"activo": bool(activo), "hora": hhmm, "bajo_gunicorn": _bajo_gunicorn(),
+           "arranque_worker": ARRANQUE_WORKER.strftime("%Y-%m-%d %H:%M:%S"),
+           "proximo": (_proximo_reciclado(ahora, hhmm).strftime("%Y-%m-%d %H:%M")
+                       if activo and _bajo_gunicorn() else None),
+           "rss_mb_ahora": _rss_mb(), "ultimo": None, "rss_mb_antes_del_ultimo": None,
+           "hueco_fotos_seg": None}
+    try:
+        arr = ARRANQUE_WORKER.strftime("%Y-%m-%d %H:%M:%S")
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT clave, valor FROM config_persistente "
+                            "WHERE clave IN ('RECICLADO_ULTIMO', 'RECICLADO_RSS_MB')")
+                for k, v in cur.fetchall():
+                    if k == "RECICLADO_ULTIMO":
+                        out["ultimo"] = v
+                    else:
+                        out["rss_mb_antes_del_ultimo"] = v
+                cur.execute('SELECT MAX("timestamp") FROM snapshots WHERE "timestamp" < %s', [arr])
+                antes = cur.fetchone()[0]
+                cur.execute('SELECT MIN("timestamp") FROM snapshots WHERE "timestamp" >= %s', [arr])
+                despues = cur.fetchone()[0]
+            conn.commit()
+        if antes and despues:
+            out["hueco_fotos_seg"] = round((despues - antes).total_seconds())
+            out["foto_antes"] = str(antes)[:19]
+            out["foto_despues"] = str(despues)[:19]
+    except Exception as e:
+        out["error"] = str(e)[:200]
+    out["nota"] = ("Una vez por dia el worker se reinicia solo para soltar la RAM. "
+                   "hueco_fotos_seg tiene que ser < 300. rss_mb_ahora = RAM de este proceso.")
+    return jsonify(out)
+
+
+# ══════════════════════════════════════════════════════════════
+#  COL77 — COMPACTAR EL DETALLE (pedido 17-nov, punto A.4)
+#  ------------------------------------------------------------
+#  Baja DETALLE_DIAS (p. ej. a 3) y le devuelve al disco el lugar que ocupa
+#  el detalle viejo. NO corre solo: es un POST con token y una frase de
+#  confirmacion. El pedido decia VACUUM FULL; NO se usa a proposito:
+#  VACUUM FULL escribe una copia NUEVA de la tabla antes de soltar la vieja,
+#  o sea necesita disco libre del tamaño de lo que se queda + su WAL, y el
+#  volumen esta casi lleno (17-nov: ~13 MB reales libres contra ~40-90 MB
+#  necesarios). Si el WAL no entra, Postgres se cae (como el 6-sep).
+#
+#  COMO LO HACE, tabla por tabla (Bybit primero, es la chica):
+#   1. Bloquea la tabla para escritura (el colector espera unos segundos;
+#      leer se puede).
+#   2. Copia las filas que se quedan a un archivo en el disco del MONITOR
+#      (no en el de la base), en formato binario de Postgres.
+#   3. TRUNCATE + COMMIT: el disco de la base se libera en el acto.
+#   4. Carga el archivo de vuelta y verifica la cantidad de filas.
+#  Si el paso 4 falla, el archivo queda y se reintenta una vez; el estado lo
+#  dice. Por eso ANTES hay que bajar el backup del dia (el ZIP).
+# ══════════════════════════════════════════════════════════════
+DISCO_TECHO_REAL_MB = 405.0   # Railway cuenta ~95 MB que Postgres no ve (SESION_CODIGO §2)
+_compactar_estado = {"corriendo": False, "log": [], "inicio": None, "fin": None, "ok": None}
+_compactar_lock = threading.Lock()
+TABLAS_DETALLE = ("snapshots_detalle_bybit", "snapshots_detalle")
+
+
+def _plan_compactar(dias):
+    """Lo que haria, sin tocar nada: tamaños, filas que quedan y si hay lugar."""
+    usado, tablas_mb, wal_mb = _uso_disco_mb()
+    libre = DISCO_TECHO_REAL_MB - usado
+    plan = {"dias": dias, "usado_mb": round(usado, 1), "wal_mb": round(wal_mb, 1),
+            "libre_real_mb": round(libre, 1), "techo_real_mb": DISCO_TECHO_REAL_MB, "tablas": []}
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '60s'")
+            for t in TABLAS_DETALLE:
+                cur.execute("SELECT to_regclass(%s)", ["public." + t])
+                if cur.fetchone()[0] is None:
+                    continue
+                cur.execute("SELECT pg_total_relation_size(%s)", [t])
+                tam = cur.fetchone()[0] / 1048576.0
+                cur.execute(f"SELECT COUNT(*), COUNT(*) FILTER (WHERE snapshot_timestamp >= NOW() - (%s || ' days')::INTERVAL) FROM {t}", [dias])
+                total, quedan = cur.fetchone()
+                queda_mb = tam * (quedan / total) if total else 0.0
+                # despues del TRUNCATE se libera 'tam'; la recarga escribe 'queda_mb' de tabla + otro tanto de WAL
+                necesita = queda_mb * 2.2
+                plan["tablas"].append({"tabla": t, "mb_ahora": round(tam, 1), "filas": total, "filas_que_quedan": quedan,
+                                       "mb_despues_aprox": round(queda_mb, 1), "mb_que_libera_aprox": round(tam - queda_mb, 1),
+                                       "entra": (libre + tam) >= necesita})
+                libre += tam - queda_mb
+        conn.commit()
+    import shutil, tempfile
+    plan["disco_monitor_libre_mb"] = round(shutil.disk_usage(tempfile.gettempdir()).free / 1048576.0)
+    plan["se_puede"] = bool(plan["tablas"]) and all(x["entra"] for x in plan["tablas"])
+    return plan
+
+
+def _log_compactar(msg):
+    ts = datetime.now(SANTIAGO_TZ).strftime("%H:%M:%S")
+    print(f"[COMPACTAR] {msg}")
+    with _compactar_lock:
+        _compactar_estado["log"].append(f"{ts} {msg}")
+
+
+def _compactar_tabla(t, dias):
+    import tempfile
+    fd, ruta = tempfile.mkstemp(prefix=f"p2p_compactar_{t}_", suffix=".bin")
+    os.close(fd)
+    corte_sql = f"snapshot_timestamp >= NOW() - INTERVAL '{int(dias)} days'"
+    conn = psycopg2.connect(DATABASE_URL)
+    try:
+        cur = conn.cursor()
+        cur.execute("SET lock_timeout = '30s'")
+        cur.execute(f"LOCK TABLE {t} IN EXCLUSIVE MODE")       # nadie escribe; leer se puede
+        cur.execute(f"SELECT COUNT(*) FROM {t} WHERE {corte_sql}")
+        quedan = cur.fetchone()[0]
+        with open(ruta, "wb") as f:
+            cur.copy_expert(f"COPY (SELECT * FROM {t} WHERE {corte_sql}) TO STDOUT WITH (FORMAT binary)", f)
+        _log_compactar(f"{t}: {quedan:,} filas copiadas al disco del monitor ({os.path.getsize(ruta)/1048576.0:.1f} MB)")
+        cur.execute(f"TRUNCATE {t}")
+        conn.commit()                                            # aca se libera el disco de la base
+        _log_compactar(f"{t}: vaciada (disco liberado)")
+        for intento in (1, 2):
+            try:
+                with open(ruta, "rb") as f:
+                    cur.copy_expert(f"COPY {t} FROM STDIN WITH (FORMAT binary)", f)
+                conn.commit()
+                break
+            except Exception as e:
+                conn.rollback()
+                _log_compactar(f"{t}: ERROR recargando (intento {intento}): {e}")
+                if intento == 2:
+                    raise RuntimeError(f"{t}: las filas quedaron en {ruta}. NO reiniciar el monitor: avisar a la sesion de codigo")
+                time.sleep(10)
+        cur.execute(f"SELECT COUNT(*) FROM {t} WHERE {corte_sql}")
+        hay = cur.fetchone()[0]
+        conn.commit()
+        if hay < quedan:
+            raise RuntimeError(f"{t}: se esperaban {quedan:,} filas y hay {hay:,}. El archivo queda en {ruta}")
+        cur.execute(f"ANALYZE {t}")
+        conn.commit()
+        os.remove(ruta)
+        _log_compactar(f"{t}: recargada y verificada ({hay:,} filas)")
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
+def _correr_compactar(dias):
+    try:
+        for t in TABLAS_DETALLE:
+            with get_conn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT to_regclass(%s)", ["public." + t])
+                    existe = cur.fetchone()[0] is not None
+                conn.commit()
+            if existe:
+                _compactar_tabla(t, dias)
+        usado, _, _ = _uso_disco_mb()
+        _log_compactar(f"listo: disco usado {usado:.0f} MB (el WAL baja solo en unos minutos)")
+        ok = True
+    except Exception as e:
+        _log_compactar(f"FRENADO: {e}")
+        ok = False
+    with _compactar_lock:
+        _compactar_estado.update(corriendo=False, ok=ok,
+                                 fin=datetime.now(SANTIAGO_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+@app.route("/api/mantenimiento/compactar", methods=["GET", "POST"])
+def api_compactar():
+    """COL77. GET ?dias=3 -> el plan (no toca nada) y el estado de la ultima corrida.
+    POST {"dias": 3, "confirmar": "si, ya baje el backup de hoy"} con X-App-Token
+    -> guarda DETALLE_DIAS=dias (la purga diaria lo mantiene) y compacta las dos
+    tablas de detalle en segundo plano. Correrlo a la madrugada."""
+    if request.method == "GET":
+        try:
+            dias = int(request.args.get("dias", 3))
+        except (TypeError, ValueError):
+            return jsonify({"error": "dias tiene que ser un numero"}), 400
+        dias = max(1, min(30, dias))
+        with _compactar_lock:
+            estado = dict(_compactar_estado, log=list(_compactar_estado["log"]))
+        try:
+            plan = _plan_compactar(dias)
+        except Exception as e:
+            plan = {"error": str(e)[:200]}
+        return jsonify({"plan": plan, "ultima_corrida": estado,
+                        "como": "POST con X-App-Token y {\"dias\": N, \"confirmar\": \"si, ya baje el backup de hoy\"}"})
+    if not _token_ok():
+        return jsonify({"ok": False, "error": "token requerido o invalido"}), 401
+    data = request.get_json(silent=True) or {}
+    if str(data.get("confirmar", "")).strip().lower() != "si, ya baje el backup de hoy":
+        return jsonify({"ok": False, "error": "falta confirmar: \"si, ya baje el backup de hoy\""}), 400
+    try:
+        dias = int(data.get("dias"))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "dias tiene que ser un numero"}), 400
+    if not 1 <= dias <= 30:
+        return jsonify({"ok": False, "error": "dias entre 1 y 30"}), 400
+    plan = _plan_compactar(dias)
+    if not plan["se_puede"]:
+        return jsonify({"ok": False, "error": "no hay disco suficiente para hacerlo seguro", "plan": plan}), 409
+    with _compactar_lock:
+        if _compactar_estado["corriendo"]:
+            return jsonify({"ok": False, "error": "ya esta corriendo"}), 409
+        _compactar_estado.update(corriendo=True, log=[], ok=None, fin=None,
+                                 inicio=datetime.now(SANTIAGO_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+    with config_lock:
+        config["DETALLE_DIAS"] = dias
+    guardar_config_db({"DETALLE_DIAS": dias})
+    _log_compactar(f"DETALLE_DIAS = {dias} (guardado)")
+    threading.Thread(target=_correr_compactar, args=(dias,), daemon=True).start()
+    return jsonify({"ok": True, "msg": "Compactando en segundo plano. Mira el avance con GET /api/mantenimiento/compactar",
+                    "plan": plan})
+
+
 # ──────────────────────────────────────────────
 #  INICIO
 # ──────────────────────────────────────────────
@@ -16304,6 +16738,8 @@ def _boot():
     # macro va en su propio hilo: si la fuente externa falla, no arrastra a nadie
     threading.Thread(target=ciclo_colector_macro, daemon=True).start()
     threading.Thread(target=ciclo_libro_vivo, daemon=True).start()
+    # COL77: reciclado diario del worker (suelta la RAM). Solo actua bajo gunicorn.
+    threading.Thread(target=ciclo_reciclar, daemon=True).start()
 
 if __name__ == "__main__":
     _boot()
