@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL77"
-VERSION_FECHA = "2026-11-17"
+VERSION       = "COL78"
+VERSION_FECHA = "2026-11-27"
 
 config = {
     "MONEDA":               "USDT",
@@ -9036,6 +9036,11 @@ function ChipBalance() {
   }, []);
   if (!d || !d.configurado) return null;
   const tono = INV_ZONA_COLOR[d.zona] || "var(--text-3)";
+  /* COL78: caja total en pesos. Con Skipo si la foto es reciente. */
+  const conSkipo = !!d.patrimonio_total_incluye_skipo;
+  const caja = d.patrimonio_total_clp != null ? d.patrimonio_total_clp : d.patrimonio_clp;
+  const cajaTitulo = "Caja total en pesos: Binance + Mercado Pago" +
+    (conSkipo ? " + Skipo" : (d.skipo_viejo ? " (Skipo sin dato reciente: no suma)" : ""));
   const etiqueta = d.zona === "comoda" ? "en banda"
     : (d.reequilibrio.lado_corto === "usdt" ? "corto de USDT" : "cargado de USDT");
   const irACard = () => {
@@ -9053,6 +9058,9 @@ function ChipBalance() {
         {invFmt(d.pct_usdt, 1)}% USDT
       </span>
       <span style={{ fontSize: 11.5, color: "var(--text-2)" }}>· {etiqueta}</span>
+      <span title={cajaTitulo} style={{ fontFamily: "var(--mono)", fontSize: 13, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap" }}>
+        · {invFmt(caja)} CLP
+      </span>
     </button>
   );
 }
@@ -9436,11 +9444,14 @@ function InventarioCard() {
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ ...box, flex: 1.2, minWidth: 160 }}>
-          <div style={lbl}>Patrimonio</div>
-          <div style={val}>{invFmt(d.patrimonio_clp)} <span style={{ fontSize: 11, color: "var(--text-3)" }}>CLP</span></div>
+          <div style={lbl}>{d.patrimonio_total_incluye_skipo ? "Caja total" : "Patrimonio"}</div>
+          <div style={val}>{invFmt(d.patrimonio_total_incluye_skipo ? d.patrimonio_total_clp : d.patrimonio_clp)} <span style={{ fontSize: 11, color: "var(--text-3)" }}>CLP</span></div>
           <div style={{ fontSize: 11, color: pnlPos ? "var(--buy)" : "var(--sell)" }}>
             {pnlPos ? "+" : ""}{invFmt(d.pnl_dia_clp)} CLP hoy
           </div>
+          {d.patrimonio_total_incluye_skipo && (
+            <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>con Skipo · sin Skipo {invFmt(d.patrimonio_clp)}</div>
+          )}
         </div>
         <div style={{ ...box, flex: 1, minWidth: 130 }}>
           <div style={lbl}>USDT · Binance</div>
@@ -9452,6 +9463,16 @@ function InventarioCard() {
           <div style={val}>{invFmt(d.saldos.clp)}</div>
           <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>ponderado ${invFmt(d.precio_ref_actual, 2)}</div>
         </div>
+        {d.skipo && (
+          <div style={{ ...box, flex: 1, minWidth: 130 }}>
+            <div style={lbl}>Skipo</div>
+            <div style={val}>{invFmt(d.skipo_clp)} <span style={{ fontSize: 11, color: "var(--text-3)" }}>CLP</span></div>
+            <div style={{ fontSize: 10.5, color: d.skipo_viejo ? "var(--warn)" : "var(--text-3)" }}>
+              {(d.skipo_usdt || 0) + (d.skipo_en_camino_usdt || 0) > 0 ? invFmt((d.skipo_usdt || 0) + (d.skipo_en_camino_usdt || 0), 2) + " USDT · " : ""}
+              {d.skipo_viejo ? "dato de hace " + invFmt(d.skipo_edad_min / 60, 1) + " h: no suma" : "hace " + d.skipo_edad_min + " min"}
+            </div>
+          </div>
+        )}
       </div>
 
       <div style={{ marginBottom: 10 }}>
@@ -13072,6 +13093,15 @@ def api_inventario():
         "nota": ("Estimado: el monitor no ve el banco ni las órdenes taker que no cargues. "
                  "Exacto al anclar, aproximado después. Volvé a anclar para medir el drift."),
     }
+    # COL78 (paso 2): Skipo en campos APARTE. No cambia nada de lo de arriba:
+    # los bots leen patrimonio_clp, pct_usdt y saldos. Si algo falla aca, la
+    # respuesta sale igual que en COL77.
+    try:
+        _sk, _sk_dep, _sk_lleg = _skipo_leer_para_inventario(ancla["ts"])
+        salida.update(_skipo_campos_inventario(_sk, _sk_dep, _sk_lleg, patrimonio, precio,
+                                               now.replace(tzinfo=None, microsecond=0)))
+    except Exception as e:
+        print(f"[SKIPO en inventario] {e}")
     with _inv_lock:
         _inv_cache["ts"], _inv_cache["data"] = time.time(), salida
     return jsonify(salida)
@@ -16703,9 +16733,544 @@ def api_compactar():
 # ──────────────────────────────────────────────
 #  INICIO
 # ──────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════
+#  SKIPO (COL78)
+# ══════════════════════════════════════════════════════════════
+# Pedido: documentos/Pedido_sesion_codigo_COL78_skipo.md (23 y 25-nov).
+#
+# Registro APARTE de lo que pasa en Skipo (depositos, compras, envios a
+# Binance) y la ultima foto de su saldo. A proposito NO toca
+# movimientos_inventario, inventario_ancla, saldos, pct_usdt, la banda ni la
+# ganancia: el cuadre de la caja del bot (n8n) ya suma Skipo por su lado, y si
+# entrara como 'externo' se contaria dos veces.
+#
+# El monitor NO llama a Skipo y no tiene ninguna llave de Skipo: los datos los
+# manda el lector de n8n por POST /api/skipo/movimientos.
+#
+# Plata = Decimal creado desde texto. El cuerpo del POST se lee con
+# json.loads(parse_float=Decimal), asi que ni un numero suelto pasa por float.
+# Los float de /api/inventario son SOLO para mostrar (como el resto de esa
+# respuesta); el dato exacto queda en la tabla y sale como texto por el GET.
+from decimal import Decimal, InvalidOperation
+
+SKIPO_TIPOS = ("deposito", "compra", "envio")
+# Estados en los que Skipo ya no cambia el movimiento. COMPLETED es el unico
+# que suma en los totales.
+SKIPO_FINALES = ("COMPLETED", "FAILED", "CANCELLED", "CANCELED", "REJECTED", "EXPIRED")
+SKIPO_MONTOS = ("clp", "usdt", "comision_usdt", "precio")
+SKIPO_SALDO_VIEJO_SEG = 2 * 3600      # foto de saldo con mas de 2 h = vencida, no suma
+SKIPO_MAX_LOTE = 500
+_SKIPO_8 = Decimal("0.00000001")
+_SKIPO_TOPE = Decimal("1000000000000")  # NUMERIC(20,8): 12 digitos enteros
+_skipo_tablas_ok = False
+
+
+def _skipo_monto(v, campo):
+    """Texto (o int, o Decimal) -> Decimal exacto, >= 0, hasta 8 decimales.
+    None o "" -> None. Un float se rechaza: ya perdio precision."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, bool) or isinstance(v, float):
+        raise ValueError(f"{campo}: tiene que venir como texto")
+    try:
+        d = Decimal(str(v).strip())
+        if not d.is_finite():
+            raise ValueError(f"{campo}: no es un numero")
+        if d < 0:
+            raise ValueError(f"{campo}: no puede ser negativo")
+        # el tope va ANTES del quantize: con "1e30" quantize lanza InvalidOperation
+        # (que no es ValueError) y el lote entero se caia con un 500
+        if d >= _SKIPO_TOPE:
+            raise ValueError(f"{campo}: demasiado grande")
+        if d != d.quantize(_SKIPO_8):
+            raise ValueError(f"{campo}: tiene mas de 8 decimales")
+    except (InvalidOperation, ArithmeticError):
+        raise ValueError(f"{campo}: no es un numero valido ({str(v)[:30]})")
+    return d
+
+
+def _skipo_ts(v, campo, obligatorio=True):
+    """Hora de Skipo -> datetime SIN zona en hora de Chile (como el resto de
+    las columnas ts del monitor). Acepta ISO con Z u offset, ISO sin zona
+    (se toma como hora de Chile) o epoch en segundos o milisegundos."""
+    import re
+    from datetime import timezone
+    if v is None or (isinstance(v, str) and not v.strip()):
+        if obligatorio:
+            raise ValueError(f"{campo}: falta")
+        return None
+    if isinstance(v, bool) or isinstance(v, float):
+        raise ValueError(f"{campo}: formato de hora invalido")
+    s = str(v).strip()
+    if re.fullmatch(r"\d{9,14}", s):
+        n = int(s)
+        dt = datetime.fromtimestamp(n / 1000 if n > 10**11 else n, tz=timezone.utc)
+    else:
+        m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?"
+                         r"\s*(Z|z|[+-]\d{2}:?\d{2})?", s)
+        if not m:
+            raise ValueError(f"{campo}: formato de hora invalido ({s[:30]})")
+        a, me, di, h, mi, se, frac, zona = m.groups()
+        try:
+            dt = datetime(int(a), int(me), int(di), int(h), int(mi), int(se or 0),
+                          int((frac or "0")[:6].ljust(6, "0")))
+        except ValueError:
+            raise ValueError(f"{campo}: fecha imposible ({s[:30]})")
+        if zona in ("Z", "z"):
+            dt = dt.replace(tzinfo=timezone.utc)
+        elif zona:
+            z = zona.replace(":", "")
+            off = timedelta(hours=int(z[1:3]), minutes=int(z[3:5]))
+            dt = dt.replace(tzinfo=timezone(off if z[0] == "+" else -off))
+        else:
+            dt = dt.replace(tzinfo=SANTIAGO_TZ)
+    dt = dt.astimezone(SANTIAGO_TZ).replace(tzinfo=None)
+    if not 2024 <= dt.year <= 2100:
+        raise ValueError(f"{campo}: año fuera de rango ({dt.year})")
+    return dt
+
+
+def _skipo_normalizar(m, ahora):
+    """Un movimiento del pedido -> dict SOLO con los campos que se guardan.
+    Todo lo demas (direccion, hash, nombre, RUT, cuenta) se descarta.
+    Una hora mas de 5 min en el futuro se rechaza: casi siempre es una hora UTC
+    mandada sin zona (se leeria como Chile, 3 h adelantada) y correria el
+    ajuste de la caja."""
+    import re
+    if not isinstance(m, dict):
+        raise ValueError("cada movimiento tiene que ser un objeto")
+    tipo = str(m.get("tipo") or "").strip().lower()
+    if tipo not in SKIPO_TIPOS:
+        raise ValueError(f"tipo tiene que ser deposito, compra o envio (llego {tipo[:20]!r})")
+    sid = m.get("skipo_id")
+    sid = "" if sid is None or isinstance(sid, bool) else str(sid).strip()
+    if not sid or len(sid) > 120:
+        raise ValueError("skipo_id falta o es demasiado largo")
+    estado = str(m.get("estado") or "").strip().upper()
+    if not re.fullmatch(r"[A-Z_]{2,30}", estado):
+        raise ValueError(f"estado invalido ({estado[:30]!r})")
+    out = {"tipo": tipo, "skipo_id": sid, "estado": estado,
+           "ts": _skipo_ts(m.get("ts"), "ts"),
+           "ts_completado": _skipo_ts(m.get("ts_completado"), "ts_completado", obligatorio=False)}
+    for k in ("ts", "ts_completado"):
+        if out[k] is not None and out[k] > ahora + timedelta(minutes=5):
+            raise ValueError(f"{k} esta en el futuro (¿hora UTC sin zona?)")
+    for k in SKIPO_MONTOS:
+        out[k] = _skipo_monto(m.get(k), k)
+    return out
+
+
+def _skipo_igual(a, b):
+    if a is None or b is None:
+        return a is None and b is None
+    return Decimal(a) == Decimal(b)
+
+
+def _skipo_decidir(viejo, nuevo, ahora=None):
+    """Que hacer con un movimiento que llega, contra el que ya esta guardado.
+    Devuelve (accion, fila_a_guardar, motivo). accion: nuevo | igual |
+    actualizar | conflicto. Reglas del pedido:
+      · PENDING / IN_PROGRESS avanzan en la misma fila;
+      · un final (COMPLETED, FAILED...) no retrocede;
+      · un final que vuelve con otro monto o con otro estado final NO se pisa:
+        es conflicto y la fila queda como estaba."""
+    if viejo is None:
+        return "nuevo", dict(nuevo), None
+    mismos = all(_skipo_igual(viejo.get(k), nuevo.get(k)) for k in SKIPO_MONTOS)
+    if viejo["estado"] in SKIPO_FINALES:
+        if nuevo["estado"] not in SKIPO_FINALES:
+            return "igual", None, f"ya estaba {viejo['estado']}: no vuelve a {nuevo['estado']}"
+        if nuevo["estado"] != viejo["estado"]:
+            return "conflicto", None, f"ya estaba {viejo['estado']} y llego {nuevo['estado']}"
+        if not mismos:
+            return "conflicto", None, f"ya estaba {viejo['estado']} con otros montos"
+        if viejo.get("ts_completado") is None and nuevo.get("ts_completado") is not None:
+            fila = dict(viejo)
+            fila["ts_completado"] = nuevo["ts_completado"]
+            return "actualizar", fila, "se completa la hora de completado"
+        return "igual", None, None
+    fila = dict(nuevo)
+    if fila.get("ts_completado") is None:
+        fila["ts_completado"] = viejo.get("ts_completado")
+    # Lo vimos pendiente y ahora llega terminado sin hora de completado: se
+    # anota la mejor hora que tenemos (la foto del saldo del mismo pedido, o
+    # la hora en que llego). Sin esto, un envio que salio antes de una caja y
+    # llego despues quedaba fechado ANTES del ancla y el total lo perdia. Es
+    # un respaldo: lo exacto es que el lector mande ts_completado de Skipo.
+    if fila["ts_completado"] is None and fila["estado"] in SKIPO_FINALES and ahora is not None:
+        fila["ts_completado"] = max(ahora, fila["ts"])
+    cambio =(nuevo["estado"] != viejo["estado"] or not mismos or nuevo["ts"] != viejo["ts"]
+              or fila["ts_completado"] != viejo.get("ts_completado"))
+    return ("actualizar", fila, None) if cambio else ("igual", None, None)
+
+
+def _skipo_totales(filas):
+    """Totales SOLO con COMPLETED. Decimal exacto."""
+    z = Decimal(0)
+    t = {"depositado_clp": z, "comprado_clp": z, "comprado_usdt": z,
+         "llegado_binance_usdt": z, "comisiones_usdt": z}
+    n = 0
+    for f in filas:
+        if f.get("estado") != "COMPLETED":
+            continue
+        n += 1
+        com = Decimal(f.get("comision_usdt") or 0)
+        if f["tipo"] == "deposito":
+            t["depositado_clp"] += Decimal(f.get("clp") or 0)
+        elif f["tipo"] == "compra":
+            t["comprado_clp"] += Decimal(f.get("clp") or 0)
+            t["comprado_usdt"] += Decimal(f.get("usdt") or 0)
+            t["comisiones_usdt"] += com
+        elif f["tipo"] == "envio":
+            t["llegado_binance_usdt"] += Decimal(f.get("usdt") or 0)
+            t["comisiones_usdt"] += com
+    t["completados"] = n
+    t["precio_promedio_compra"] = ((t["comprado_clp"] / t["comprado_usdt"]).quantize(_SKIPO_8)
+                                   if t["comprado_usdt"] else None)
+    return t
+
+
+def _skipo_txt(d):
+    """Decimal -> texto con 8 decimales (asi sale por JSON sin pasar por float)."""
+    if d is None:
+        return None
+    return format(Decimal(d).quantize(_SKIPO_8), "f")
+
+
+def _skipo_normalizar_saldo(s, ahora):
+    """Foto del saldo que manda el lector: clp y usdt (obligatorios), lo que
+    salio de Skipo y todavia no llego a Binance (opcional) y la hora de la
+    lectura (opcional: si no viene, ahora)."""
+    if not isinstance(s, dict):
+        raise ValueError("saldo tiene que ser un objeto")
+    clp = _skipo_monto(s.get("clp"), "saldo.clp")
+    usdt = _skipo_monto(s.get("usdt"), "saldo.usdt")
+    if clp is None or usdt is None:
+        raise ValueError("saldo necesita clp y usdt")
+    camino = _skipo_monto(s.get("en_camino_usdt"), "saldo.en_camino_usdt") or Decimal(0)
+    ts = _skipo_ts(s.get("ts"), "saldo.ts", obligatorio=False) or ahora
+    if ts > ahora + timedelta(minutes=5):
+        raise ValueError("saldo.ts esta en el futuro")
+    return {"clp": clp, "usdt": usdt, "en_camino_usdt": camino, "ts": ts}
+
+
+def _skipo_campos_inventario(saldo, depositado_clp, llegado_usdt, patrimonio, precio, ahora):
+    """Los campos APARTE que /api/inventario agrega por Skipo (paso 2).
+
+    patrimonio_total_clp = lo de siempre (Binance + MP estimados)
+                         + lo que hay en Skipo (pesos + USDT + en camino)
+                         + ajuste por los traspasos con Skipo entre el ancla y
+                           la foto del saldo (ver _skipo_leer_para_inventario).
+    El ajuste existe porque el monitor no ve esos traspasos: un deposito a
+    Skipo ya salio de MP (el monitor todavia lo cuenta en MP) y un envio que
+    llego a Binance ya esta en Binance (el monitor todavia no lo ve). Sin el
+    ajuste, entre una caja y la siguiente, el total contaria dos veces o de
+    menos. depositado_clp y llegado_usdt ya vienen NETOS (pueden ser negativos).
+    Si la foto tiene mas de 2 h NO se suma (skipo_viejo: true).
+    pct_usdt, la banda y patrimonio_clp NO cambian: los bots los leen."""
+    base = {"skipo": None, "skipo_clp": None, "skipo_usdt": None, "skipo_en_camino_usdt": None,
+            "skipo_ts": None, "skipo_edad_min": None, "skipo_viejo": None,
+            "skipo_ajuste_clp": None, "patrimonio_total_clp": round(patrimonio),
+            "patrimonio_total_incluye_skipo": False}
+    if not saldo:
+        return base
+    # precio y patrimonio llegan como float porque asi los calcula el inventario
+    # de siempre (_precio_mid, saldos estimados). Se pasan a Decimal por texto,
+    # redondeados como los muestra /api/inventario, y de ahi en mas todo es Decimal.
+    p = Decimal(str(round(precio or 0, 2)))  # float-ok: precio de referencia del inventario
+    patr = Decimal(str(round(patrimonio or 0)))  # float-ok: patrimonio estimado del inventario
+    entero = lambda d: int(Decimal(d).quantize(Decimal(1)))
+    dos = lambda d: float(Decimal(d).quantize(Decimal("0.01")))  # float-ok: solo para mostrar en el JSON
+    edad = (ahora - saldo["ts"]).total_seconds()
+    viejo = edad > SKIPO_SALDO_VIEJO_SEG
+    en_skipo = saldo["clp"] + (saldo["usdt"] + saldo["en_camino_usdt"]) * p
+    ajuste = Decimal(llegado_usdt or 0) * p - Decimal(depositado_clp or 0)
+    base.update({
+        "skipo": "viejo" if viejo else "ok",
+        "skipo_clp": entero(saldo["clp"]),
+        "skipo_usdt": dos(saldo["usdt"]),
+        "skipo_en_camino_usdt": dos(saldo["en_camino_usdt"]),
+        "skipo_ts": saldo["ts"].strftime("%Y-%m-%d %H:%M:%S"),
+        "skipo_edad_min": max(0, int(edad // 60)),
+        "skipo_viejo": viejo,
+        "skipo_ajuste_clp": entero(ajuste),
+    })
+    if p > 0 and not viejo:
+        base["patrimonio_total_clp"] = entero(patr + en_skipo + ajuste)
+        base["patrimonio_total_incluye_skipo"] = True
+    return base
+
+
+def _skipo_init_tablas():
+    """Crea las dos tablas de Skipo. Aparte de init_db y con su propio
+    try: si algo falla aca, el monitor arranca igual (los bots dependen de el)."""
+    global _skipo_tablas_ok
+    if _skipo_tablas_ok:
+        return True
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS skipo_movimientos (
+                        tipo TEXT NOT NULL,
+                        skipo_id TEXT NOT NULL,
+                        ts TIMESTAMP NOT NULL,
+                        ts_completado TIMESTAMP,
+                        estado TEXT NOT NULL,
+                        clp NUMERIC(20,8),
+                        usdt NUMERIC(20,8),
+                        comision_usdt NUMERIC(20,8),
+                        precio NUMERIC(20,8),
+                        recibido TIMESTAMP NOT NULL,
+                        actualizado TIMESTAMP NOT NULL,
+                        PRIMARY KEY (tipo, skipo_id)
+                    )
+                """)
+                cur.execute("CREATE INDEX IF NOT EXISTS idx_skipo_mov_ts ON skipo_movimientos(ts)")
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS skipo_saldo (
+                        id SMALLINT PRIMARY KEY CHECK (id = 1),
+                        clp NUMERIC(20,8) NOT NULL,
+                        usdt NUMERIC(20,8) NOT NULL,
+                        en_camino_usdt NUMERIC(20,8) NOT NULL DEFAULT 0,
+                        ts TIMESTAMP NOT NULL,
+                        recibido TIMESTAMP NOT NULL
+                    )
+                """)
+            conn.commit()
+        _skipo_tablas_ok = True
+    except Exception as e:
+        print(f"[SKIPO tablas] {e}")
+    return _skipo_tablas_ok
+
+
+_SKIPO_COLS = "tipo, skipo_id, ts, ts_completado, estado, clp, usdt, comision_usdt, precio"
+
+
+def _skipo_guardar(conn, movs, ahora, marca=None):
+    """Guarda un lote ya normalizado. Una sola transaccion (la hace el que
+    llama). FOR UPDATE: dos pedidos a la vez no se pisan. Devuelve el resumen.
+    marca = hora de respaldo para un ts_completado que no vino (la foto del
+    saldo del mismo pedido si la hay; si no, ahora)."""
+    marca = marca or ahora
+    res = {"nuevos": 0, "actualizados": 0, "iguales": 0, "conflictos": []}
+    if not movs:
+        return res
+    claves = sorted({(m["tipo"], m["skipo_id"]) for m in movs})
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(f"SELECT {_SKIPO_COLS} FROM skipo_movimientos "
+                    f"WHERE (tipo, skipo_id) IN %s FOR UPDATE", (tuple(claves),))
+        guardado = {(r["tipo"], r["skipo_id"]): dict(r) for r in cur.fetchall()}
+        for m in movs:
+            k = (m["tipo"], m["skipo_id"])
+            accion, fila, motivo = _skipo_decidir(guardado.get(k), m, marca)
+            if accion == "nuevo":
+                cur.execute(f"""INSERT INTO skipo_movimientos ({_SKIPO_COLS}, recibido, actualizado)
+                                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                ON CONFLICT (tipo, skipo_id) DO NOTHING""",
+                            (fila["tipo"], fila["skipo_id"], fila["ts"], fila["ts_completado"],
+                             fila["estado"], fila["clp"], fila["usdt"], fila["comision_usdt"],
+                             fila["precio"], ahora, ahora))
+                if cur.rowcount == 1:
+                    res["nuevos"] += 1
+                    guardado[k] = fila
+                    continue
+                # Otro pedido la inserto entre nuestro SELECT y este INSERT (FOR
+                # UPDATE no bloquea filas que todavia no existen). Se relee ya
+                # bloqueada y se decide de nuevo: si traiamos el COMPLETED y el
+                # otro el PENDING, igual avanza.
+                cur.execute(f"SELECT {_SKIPO_COLS} FROM skipo_movimientos "
+                            f"WHERE tipo = %s AND skipo_id = %s FOR UPDATE", k)
+                otro = cur.fetchone()
+                guardado[k] = dict(otro) if otro else None
+                accion, fila, motivo = _skipo_decidir(guardado[k], m, marca)
+            if accion == "actualizar":
+                cur.execute("""UPDATE skipo_movimientos
+                               SET ts=%s, ts_completado=%s, estado=%s, clp=%s, usdt=%s,
+                                   comision_usdt=%s, precio=%s, actualizado=%s
+                               WHERE tipo=%s AND skipo_id=%s""",
+                            (fila["ts"], fila["ts_completado"], fila["estado"], fila["clp"],
+                             fila["usdt"], fila["comision_usdt"], fila["precio"], ahora,
+                             fila["tipo"], fila["skipo_id"]))
+                res["actualizados"] += 1
+                guardado[k] = fila
+            elif accion == "conflicto":
+                res["conflictos"].append({"tipo": m["tipo"], "skipo_id": m["skipo_id"], "motivo": motivo})
+            else:
+                res["iguales"] += 1
+    return res
+
+
+def _skipo_guardar_saldo(conn, s, ahora):
+    """Una sola fila (id=1). Una foto mas vieja que la guardada no la pisa."""
+    with conn.cursor() as cur:
+        cur.execute("""INSERT INTO skipo_saldo (id, clp, usdt, en_camino_usdt, ts, recibido)
+                       VALUES (1, %s, %s, %s, %s, %s)
+                       ON CONFLICT (id) DO UPDATE
+                       SET clp = EXCLUDED.clp, usdt = EXCLUDED.usdt,
+                           en_camino_usdt = EXCLUDED.en_camino_usdt,
+                           ts = EXCLUDED.ts, recibido = EXCLUDED.recibido
+                       WHERE skipo_saldo.ts <= EXCLUDED.ts""",
+                    (s["clp"], s["usdt"], s["en_camino_usdt"], s["ts"], ahora))
+        return cur.rowcount == 1
+
+
+def _skipo_leer_para_inventario(ancla_ts):
+    """(saldo, depositado_clp, llegado_usdt) para el inventario.
+
+    Cada traspaso COMPLETED tiene que quedar contado UNA vez entre el monitor
+    (que lo sabe si paso antes del ancla) y la foto del saldo (que lo sabe si
+    paso antes de la foto). Por movimiento (revisor-trading, 27-nov):
+      · deposito: sale de MP a la hora ts y entra a Skipo a la hora tc
+        (ts_completado, o ts si no vino):
+            a restar  = clp si ts > ancla   (el monitor lo sigue viendo en MP)
+            a sumar   = clp si tc > foto    (la foto todavia no lo tiene)
+      · envio: sale de Skipo (la foto lo trae como USDT o "en camino") y entra
+        a Binance a la hora tc:
+            a sumar   = usdt si tc > ancla  (el monitor no lo ve en Binance)
+            a restar  = usdt si tc > foto   (la foto todavia lo trae)
+    Se devuelven netos: depositado = lo que se resta en pesos; llegado = lo
+    que se suma en USDT (cualquiera de los dos puede dar negativo).
+    Cualquier error -> (None, 0, 0): el inventario sale igual que en COL77."""
+    if not _skipo_init_tablas():
+        return None, 0, 0
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT clp, usdt, en_camino_usdt, ts FROM skipo_saldo WHERE id = 1")
+                saldo = cur.fetchone()
+                r = {"dep_resta": 0, "dep_suma": 0, "env_suma": 0, "env_resta": 0}
+                if saldo:
+                    cur.execute("""
+                        SELECT COALESCE(SUM(clp)  FILTER (WHERE tipo = 'deposito' AND ts > %(a)s), 0) AS dep_resta,
+                               COALESCE(SUM(clp)  FILTER (WHERE tipo = 'deposito' AND tc > %(s)s), 0) AS dep_suma,
+                               COALESCE(SUM(usdt) FILTER (WHERE tipo = 'envio'    AND tc > %(a)s), 0) AS env_suma,
+                               COALESCE(SUM(usdt) FILTER (WHERE tipo = 'envio'    AND tc > %(s)s), 0) AS env_resta
+                        FROM (SELECT tipo, clp, usdt, ts, COALESCE(ts_completado, ts) AS tc
+                              FROM skipo_movimientos WHERE estado = 'COMPLETED') x
+                        WHERE GREATEST(ts, tc) > LEAST(%(a)s, %(s)s)
+                    """, {"a": ancla_ts, "s": saldo["ts"]})
+                    r = cur.fetchone()
+            conn.commit()
+        dep = Decimal(r["dep_resta"] or 0) - Decimal(r["dep_suma"] or 0)
+        lleg = Decimal(r["env_suma"] or 0) - Decimal(r["env_resta"] or 0)
+        return (dict(saldo) if saldo else None), dep, lleg
+    except Exception as e:
+        print(f"[SKIPO inventario] {e}")
+        return None, 0, 0
+
+
+def _skipo_leer_cuerpo():
+    import json
+    crudo = request.get_data(cache=False, as_text=True) or ""
+    return json.loads(crudo or "{}", parse_float=Decimal)
+
+
+@app.route("/api/skipo/movimientos", methods=["GET", "POST"])
+def api_skipo_movimientos():
+    """COL78. Registro de Skipo, APARTE del inventario.
+
+    POST (X-App-Token) {"movimientos": [...], "saldo": {...}} — las dos claves
+      son opcionales. Cada movimiento: tipo (deposito|compra|envio), skipo_id,
+      ts, estado, y si los hay ts_completado, clp, usdt, comision_usdt, precio
+      (montos como TEXTO). Reenviar lo mismo no crea filas. saldo: clp, usdt,
+      en_camino_usdt (opcional), ts (opcional).
+      -> {"ok", "nuevos", "actualizados", "iguales", "conflictos", "errores", "saldo"}
+    GET ?dias=30 -> movimientos de esos dias + totales (solo COMPLETED) + saldo."""
+    if not _skipo_init_tablas():
+        return jsonify({"ok": False, "error": "no se pudieron crear las tablas de Skipo"}), 500
+    ahora = datetime.now(SANTIAGO_TZ).replace(tzinfo=None, microsecond=0)
+    if request.method == "GET":
+        try:
+            dias = max(1, min(365, int(request.args.get("dias", 30))))
+        except (TypeError, ValueError):
+            dias = 30
+        desde = ahora - timedelta(days=dias)
+        try:
+            with get_conn() as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(f"""SELECT {_SKIPO_COLS}, recibido, actualizado FROM skipo_movimientos
+                                    WHERE ts >= %s ORDER BY ts DESC, tipo, skipo_id LIMIT 2000""", (desde,))
+                    filas = [dict(r) for r in cur.fetchall()]
+                    cur.execute("SELECT clp, usdt, en_camino_usdt, ts, recibido FROM skipo_saldo WHERE id = 1")
+                    saldo = cur.fetchone()
+                conn.commit()
+        except Exception as e:
+            print(f"[SKIPO GET] {e}")
+            return jsonify({"ok": False, "error": str(e)[:200]}), 500
+        t = _skipo_totales(filas)
+        f_ts = lambda d: d.strftime("%Y-%m-%d %H:%M:%S") if d else None
+        return jsonify({
+            "ok": True, "dias": dias, "desde": f_ts(desde),
+            "totales": {k: (_skipo_txt(v) if isinstance(v, Decimal) else v) for k, v in t.items()},
+            "movimientos": [{"tipo": f["tipo"], "skipo_id": f["skipo_id"], "ts": f_ts(f["ts"]),
+                             "ts_completado": f_ts(f["ts_completado"]), "estado": f["estado"],
+                             **{k: _skipo_txt(f[k]) for k in SKIPO_MONTOS},
+                             "recibido": f_ts(f["recibido"]), "actualizado": f_ts(f["actualizado"])}
+                            for f in filas],
+            "saldo": ({"clp": _skipo_txt(saldo["clp"]), "usdt": _skipo_txt(saldo["usdt"]),
+                       "en_camino_usdt": _skipo_txt(saldo["en_camino_usdt"]),
+                       "ts": f_ts(saldo["ts"]), "recibido": f_ts(saldo["recibido"]),
+                       "viejo": (ahora - saldo["ts"]).total_seconds() > SKIPO_SALDO_VIEJO_SEG}
+                      if saldo else None),
+            "nota": "Solo los COMPLETED suman. Montos como texto, exactos. No toca el inventario.",
+        })
+    if not _token_ok():
+        return jsonify({"ok": False, "error": "token requerido o invalido"}), 401
+    try:
+        data = _skipo_leer_cuerpo()
+    except Exception:
+        return jsonify({"ok": False, "error": "el cuerpo no es JSON valido"}), 400
+    if not isinstance(data, dict):
+        return jsonify({"ok": False, "error": "el cuerpo tiene que ser un objeto"}), 400
+    crudos = data.get("movimientos") or []
+    if not isinstance(crudos, list):
+        return jsonify({"ok": False, "error": "movimientos tiene que ser una lista"}), 400
+    if len(crudos) > SKIPO_MAX_LOTE:
+        return jsonify({"ok": False, "error": f"maximo {SKIPO_MAX_LOTE} movimientos por pedido"}), 400
+    movs, errores = [], []
+    for i, m in enumerate(crudos):
+        try:
+            movs.append(_skipo_normalizar(m, ahora))
+        except ValueError as e:
+            sid = m.get("skipo_id") if isinstance(m, dict) else None
+            errores.append({"indice": i, "skipo_id": str(sid)[:120] if sid is not None else None,
+                            "error": str(e)[:200]})
+    saldo, saldo_estado = None, None
+    if data.get("saldo") is not None:
+        try:
+            saldo = _skipo_normalizar_saldo(data["saldo"], ahora)
+        except ValueError as e:
+            errores.append({"indice": "saldo", "skipo_id": None, "error": str(e)[:200]})
+    try:
+        with get_conn() as conn:
+            # La foto va primero: su hora sirve de respaldo para un
+            # ts_completado que no vino, pero SOLO si quedo guardada (si llego
+            # cruzada y era mas vieja que la vigente, se usa ahora).
+            marca = None
+            if saldo is not None:
+                if _skipo_guardar_saldo(conn, saldo, ahora):
+                    saldo_estado, marca = "guardado", saldo["ts"]
+                else:
+                    saldo_estado = "no se guardo: habia una foto mas nueva"
+            res = _skipo_guardar(conn, movs, ahora, marca)
+            conn.commit()
+    except Exception as e:
+        print(f"[SKIPO POST] {e}")
+        return jsonify({"ok": False, "error": str(e)[:200]}), 500
+    if res["nuevos"] or res["actualizados"] or saldo_estado == "guardado":
+        _invalidar_inventario()
+    # ok = false si algo del pedido NO entro (lo demas si se guardo): asi el
+    # lector no da por cargado un movimiento rechazado mirando solo "ok".
+    # Reenviar el lote entero es seguro: lo ya guardado cuenta como igual.
+    return jsonify({"ok": not errores, **res, "errores": errores, "saldo": saldo_estado})
+# ── FIN SKIPO (COL78) ──
+
+
 def _boot():
     init_pool()
     init_db()
+    _skipo_init_tablas()   # COL78: aparte y con su propio try (si falla, el monitor arranca igual)
     cargar_config_db()   # restaura el preset/config guardado (sobrevive reinicios)
     try:
         recalibrar_tickets()   # arranca con el ticket medido, no con el default
