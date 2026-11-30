@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL78"
-VERSION_FECHA = "2026-11-27"
+VERSION       = "COL79"
+VERSION_FECHA = "2026-11-29"
 
 config = {
     "MONEDA":               "USDT",
@@ -16241,6 +16241,13 @@ def api_export_todo():
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 tablas = _tablas_de_la_base(cur)
             conn.commit()
+            # COL79: este export no pide clave (lo bajan el boton y n8n). Las
+            # tablas de Skipo solo salen con X-App-Token; si no, cerrar el GET
+            # de /api/skipo/movimientos no servia de nada.
+            omitidas = []
+            if not _token_ok():
+                omitidas = [t for t in tablas if t.startswith("skipo_")]
+                tablas = [t for t in tablas if not t.startswith("skipo_")]
             for tabla in tablas:
                 nombre = ALIAS.get(tabla, tabla)
                 try:
@@ -16260,6 +16267,8 @@ def api_export_todo():
             "",
             "CONTENIDO:",
         ] + resumen
+        if omitidas:
+            leeme += ["", "TABLAS OMITIDAS (se bajo sin clave; no es un error):"] + [f"  {t}" for t in omitidas]
         if fallos:
             leeme += ["", "TABLAS QUE FALLARON:"] + fallos
         leeme += [
@@ -16760,6 +16769,10 @@ SKIPO_FINALES = ("COMPLETED", "FAILED", "CANCELLED", "CANCELED", "REJECTED", "EX
 SKIPO_MONTOS = ("clp", "usdt", "comision_usdt", "precio")
 SKIPO_SALDO_VIEJO_SEG = 2 * 3600      # foto de saldo con mas de 2 h = vencida, no suma
 SKIPO_MAX_LOTE = 500
+# Skipo no informa cuando llego un envio. Si lo vimos pendiente y despues
+# terminado, se supone que llego como mucho 10 min despues de salir. SUPUESTO,
+# no medicion (COL79). Ver _skipo_decidir.
+SKIPO_ENVIO_TOPE = timedelta(minutes=10)
 _SKIPO_8 = Decimal("0.00000001")
 _SKIPO_TOPE = Decimal("1000000000000")  # NUMERIC(20,8): 12 digitos enteros
 _skipo_tablas_ok = False
@@ -16824,7 +16837,9 @@ def _skipo_ts(v, campo, obligatorio=True):
             dt = dt.replace(tzinfo=timezone(off if z[0] == "+" else -off))
         else:
             dt = dt.replace(tzinfo=SANTIAGO_TZ)
-    dt = dt.astimezone(SANTIAGO_TZ).replace(tzinfo=None)
+    # sin fraccion (COL79): el ancla se guarda al segundo; con milisegundos, algo
+    # del mismo segundo que la caja parecia posterior a ella
+    dt = dt.astimezone(SANTIAGO_TZ).replace(tzinfo=None, microsecond=0)
     if not 2024 <= dt.year <= 2100:
         raise ValueError(f"{campo}: año fuera de rango ({dt.year})")
     return dt
@@ -16898,8 +16913,17 @@ def _skipo_decidir(viejo, nuevo, ahora=None):
     # llego despues quedaba fechado ANTES del ancla y el total lo perdia. Es
     # un respaldo: lo exacto es que el lector mande ts_completado de Skipo.
     if fila["ts_completado"] is None and fila["estado"] in SKIPO_FINALES and ahora is not None:
-        fila["ts_completado"] = max(ahora, fila["ts"])
-    cambio =(nuevo["estado"] != viejo["estado"] or not mismos or nuevo["ts"] != viejo["ts"]
+        tope = ahora
+        # COL79: el lector no tiene reloj, puede enterarse horas tarde. Sin el
+        # tope, un envio que ya estaba en Binance al hacer la caja quedaba
+        # fechado DESPUES de ella y se sumaba otra vez. Limite conocido: si
+        # tarda mas de 10 min y hay una caja en el medio, falta hasta la
+        # proxima caja (falta, no sobra). Una caja entre la llegada real y los
+        # 10 min todavia puede sumarlo dos veces, tambien hasta la proxima.
+        if fila["tipo"] == "envio":
+            tope = min(ahora, fila["ts"] + SKIPO_ENVIO_TOPE)
+        fila["ts_completado"] = max(tope, fila["ts"])
+    cambio = (nuevo["estado"] != viejo["estado"] or not mismos or nuevo["ts"] != viejo["ts"]
               or fila["ts_completado"] != viejo.get("ts_completado"))
     return ("actualizar", fila, None) if cambio else ("igual", None, None)
 
@@ -17087,7 +17111,8 @@ def _skipo_guardar(conn, movs, ahora, marca=None):
             if accion == "actualizar":
                 cur.execute("""UPDATE skipo_movimientos
                                SET ts=%s, ts_completado=%s, estado=%s, clp=%s, usdt=%s,
-                                   comision_usdt=%s, precio=%s, actualizado=%s
+                                   comision_usdt=%s, precio=%s,
+                                   actualizado = CASE WHEN estado = 'COMPLETED' THEN actualizado ELSE %s END
                                WHERE tipo=%s AND skipo_id=%s""",
                             (fila["ts"], fila["ts_completado"], fila["estado"], fila["clp"],
                              fila["usdt"], fila["comision_usdt"], fila["precio"], ahora,
@@ -17102,7 +17127,9 @@ def _skipo_guardar(conn, movs, ahora, marca=None):
 
 
 def _skipo_guardar_saldo(conn, s, ahora):
-    """Una sola fila (id=1). Una foto mas vieja que la guardada no la pisa."""
+    """Una sola fila (id=1). Una foto mas vieja que la guardada no la pisa, y la
+    misma foto reenviada tampoco (COL79): correria su hora de llegada y un envio
+    completado en el medio dejaria de restarse (se contaria dos veces)."""
     with conn.cursor() as cur:
         cur.execute("""INSERT INTO skipo_saldo (id, clp, usdt, en_camino_usdt, ts, recibido)
                        VALUES (1, %s, %s, %s, %s, %s)
@@ -17110,7 +17137,7 @@ def _skipo_guardar_saldo(conn, s, ahora):
                        SET clp = EXCLUDED.clp, usdt = EXCLUDED.usdt,
                            en_camino_usdt = EXCLUDED.en_camino_usdt,
                            ts = EXCLUDED.ts, recibido = EXCLUDED.recibido
-                       WHERE skipo_saldo.ts <= EXCLUDED.ts""",
+                       WHERE skipo_saldo.ts < EXCLUDED.ts""",
                     (s["clp"], s["usdt"], s["en_camino_usdt"], s["ts"], ahora))
         return cur.rowcount == 1
 
@@ -17129,6 +17156,10 @@ def _skipo_leer_para_inventario(ancla_ts):
         a Binance a la hora tc:
             a sumar   = usdt si tc > ancla  (el monitor no lo ve en Binance)
             a restar  = usdt si tc > foto   (la foto todavia lo trae)
+        COL79: tc puede ser una hora supuesta, asi que tambien se resta si al
+        llegar la foto lo teniamos sin terminar y recien despues lo vimos
+        COMPLETED (recibido <= foto.recibido < actualizado): esa foto lo trae
+        seguro, diga lo que diga tc.
     Se devuelven netos: depositado = lo que se resta en pesos; llegado = lo
     que se suma en USDT (cualquiera de los dos puede dar negativo).
     Cualquier error -> (None, 0, 0): el inventario sale igual que en COL77."""
@@ -17137,7 +17168,7 @@ def _skipo_leer_para_inventario(ancla_ts):
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("SELECT clp, usdt, en_camino_usdt, ts FROM skipo_saldo WHERE id = 1")
+                cur.execute("SELECT clp, usdt, en_camino_usdt, ts, recibido FROM skipo_saldo WHERE id = 1")
                 saldo = cur.fetchone()
                 r = {"dep_resta": 0, "dep_suma": 0, "env_suma": 0, "env_resta": 0}
                 if saldo:
@@ -17145,11 +17176,12 @@ def _skipo_leer_para_inventario(ancla_ts):
                         SELECT COALESCE(SUM(clp)  FILTER (WHERE tipo = 'deposito' AND ts > %(a)s), 0) AS dep_resta,
                                COALESCE(SUM(clp)  FILTER (WHERE tipo = 'deposito' AND tc > %(s)s), 0) AS dep_suma,
                                COALESCE(SUM(usdt) FILTER (WHERE tipo = 'envio'    AND tc > %(a)s), 0) AS env_suma,
-                               COALESCE(SUM(usdt) FILTER (WHERE tipo = 'envio'    AND tc > %(s)s), 0) AS env_resta
-                        FROM (SELECT tipo, clp, usdt, ts, COALESCE(ts_completado, ts) AS tc
+                               COALESCE(SUM(usdt) FILTER (WHERE tipo = 'envio'    AND (tc > %(s)s OR en_foto)), 0) AS env_resta
+                        FROM (SELECT tipo, clp, usdt, ts, COALESCE(ts_completado, ts) AS tc,
+                                     (recibido <= %(r)s AND actualizado > %(r)s) AS en_foto
                               FROM skipo_movimientos WHERE estado = 'COMPLETED') x
-                        WHERE GREATEST(ts, tc) > LEAST(%(a)s, %(s)s)
-                    """, {"a": ancla_ts, "s": saldo["ts"]})
+                        WHERE GREATEST(ts, tc) > LEAST(%(a)s, %(s)s) OR en_foto
+                    """, {"a": ancla_ts, "s": saldo["ts"], "r": saldo["recibido"]})
                     r = cur.fetchone()
             conn.commit()
         dep = Decimal(r["dep_resta"] or 0) - Decimal(r["dep_suma"] or 0)
@@ -17176,7 +17208,10 @@ def api_skipo_movimientos():
       (montos como TEXTO). Reenviar lo mismo no crea filas. saldo: clp, usdt,
       en_camino_usdt (opcional), ts (opcional).
       -> {"ok", "nuevos", "actualizados", "iguales", "conflictos", "errores", "saldo"}
-    GET ?dias=30 -> movimientos de esos dias + totales (solo COMPLETED) + saldo."""
+    GET ?dias=30 (X-App-Token, desde COL79) -> movimientos de esos dias + totales
+      (solo COMPLETED) + saldo."""
+    if not _token_ok():
+        return jsonify({"ok": False, "error": "token requerido o invalido"}), 401
     if not _skipo_init_tablas():
         return jsonify({"ok": False, "error": "no se pudieron crear las tablas de Skipo"}), 500
     ahora = datetime.now(SANTIAGO_TZ).replace(tzinfo=None, microsecond=0)
@@ -17215,8 +17250,6 @@ def api_skipo_movimientos():
                       if saldo else None),
             "nota": "Solo los COMPLETED suman. Montos como texto, exactos. No toca el inventario.",
         })
-    if not _token_ok():
-        return jsonify({"ok": False, "error": "token requerido o invalido"}), 401
     try:
         data = _skipo_leer_cuerpo()
     except Exception:
@@ -17252,7 +17285,7 @@ def api_skipo_movimientos():
                 if _skipo_guardar_saldo(conn, saldo, ahora):
                     saldo_estado, marca = "guardado", saldo["ts"]
                 else:
-                    saldo_estado = "no se guardo: habia una foto mas nueva"
+                    saldo_estado = "no se guardo: habia una foto igual o mas nueva"
             res = _skipo_guardar(conn, movs, ahora, marca)
             conn.commit()
     except Exception as e:
