@@ -19,7 +19,7 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL80"
+VERSION       = "COL81"
 VERSION_FECHA = "2026-12-06"
 
 config = {
@@ -17319,7 +17319,7 @@ import json as _mesa_json
 import os
 import threading
 import time
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from urllib.parse import parse_qsl as _mesa_parse_qsl
 
 MESA_USUARIO = 1394802061            # su usuario de Telegram (= su chat con el bot)
@@ -17477,12 +17477,15 @@ def _mesa_arriba(foto, inv):
     compras_sin_pagar_clp = compras PENDING/TRADING
     para_comprar = caja_estimada − compras_sin_pagar_clp
     Sin inventario anclado, con alerta, o con un monto ilegible: los tres None
-    (no se inventa una caja)."""
+    (no se inventa una caja).
+    COL81: para_comprar_usdt = para_comprar / precio_ref_actual del inventario,
+    entero hacia abajo. Es ORIENTACION (el precio de su anuncio sera otro). Sin
+    precio (al arrancar viene 0): None."""
     ancla_ts = None
     if isinstance(inv, dict) and isinstance(inv.get("ancla"), dict):
         ancla_ts = str(inv["ancla"].get("ts") or "")[:19] or None
     nulos = {"caja_estimada": None, "para_comprar": None, "compras_sin_pagar_clp": None,
-             "ancla_ts": ancla_ts}
+             "ancla_ts": ancla_ts, "para_comprar_usdt": None, "precio_ref": None}
     if not isinstance(inv, dict) or not inv.get("configurado") or inv.get("alerta"):
         return nulos
     caja = _mesa_clp((inv.get("saldos") or {}).get("clp"))
@@ -17511,10 +17514,16 @@ def _mesa_arriba(foto, inv):
             if m is None:
                 return nulos
             caja += m
+    usdt, precio_txt = None, None
+    precio = _mesa_clp(inv.get("precio_ref_actual"))
+    if precio is not None and precio > 0:
+        usdt = int(((caja - sin_pagar) / precio).to_integral_value(rounding=ROUND_DOWN))
+        precio_txt = str(inv.get("precio_ref_actual")).strip()
     return {"caja_estimada": _mesa_entero(caja),
             "para_comprar": _mesa_entero(caja - sin_pagar),
             "compras_sin_pagar_clp": _mesa_entero(sin_pagar),
-            "ancla_ts": ancla_ts}
+            "ancla_ts": ancla_ts,
+            "para_comprar_usdt": usdt, "precio_ref": precio_txt}
 
 
 @app.route("/api/mesa/datos", methods=["GET"])
@@ -17559,34 +17568,59 @@ MESA_HTML = r'''<!doctype html>
 <meta name="robots" content="noindex">
 <title>Mesa</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --fondo:var(--tg-theme-secondary-bg-color,#efeff4);
   --card:var(--tg-theme-bg-color,#ffffff);
   --tx:var(--tg-theme-text-color,#1c1c1e);
-  --tx2:var(--tg-theme-hint-color,#8e8e93);
+  --tx2:var(--tg-theme-hint-color,#6c6c70);
   --btn:var(--tg-theme-button-color,#2481cc);
   --btntx:var(--tg-theme-button-text-color,#ffffff);
   --linea:rgba(128,128,128,.18);
+  /* COL81: color (pedido 6-dic, 'no hay una sola gota de color'). Sin rojo ni
+     semaforo en los estados: amarillo de Binance de acento. Compra y venta con
+     los MISMOS colores que Binance (pedido suyo 6-dic: 'mas agil mentalmente');
+     el verde y el rojo SOLO dicen el lado, nunca un estado ni una alarma. */
+  --acento:#F0B90B;--acento2:#FCD535;--oscuro:#1E2329;
+  --compra:#0ECB81;--venta:#F6465D;
+}
+/* COL81: el gris del texto chico, mezclado con el color del texto: 4,5 a 1 o mas
+   en claro y en oscuro (solo el hint de Telegram daba 3,3). */
+@supports (color:color-mix(in srgb,red 50%,blue)){
+  :root{--tx2:color-mix(in srgb,var(--tg-theme-hint-color,#8e8e93) 65%,var(--tx))}
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--fondo);color:var(--tx);
-  font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
   font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
 .wrap{max-width:520px;margin:0 auto;padding:12px 12px 28px}
-.arriba{background:var(--card);border-radius:14px;padding:14px 14px 10px;margin-bottom:10px}
+.arriba{background:linear-gradient(135deg,#1E2329,#2B3139);color:#EAECEF;border-radius:14px;
+  padding:14px 14px 10px;margin-bottom:10px;border-top:3px solid var(--acento)}
+.arriba .rot,.arriba .gris{color:#A7B0BC}
+#para{color:var(--acento)}
 .kpis{display:flex;gap:12px}
 .kpi{flex:1;min-width:0}
 .rot{font-size:12px;color:var(--tx2)}
-.big{font-size:24px;font-weight:650;letter-spacing:-.3px;white-space:nowrap}
+.big{font-size:20px;font-weight:700;white-space:nowrap}
+/* COL81: letra mixta (eleccion suya 6-dic): ancho fijo en montos, RUT y cuenta. */
+.num{font-family:"Roboto Mono",ui-monospace,monospace;letter-spacing:-.2px}
 .gris{font-size:12px;color:var(--tx2);margin-top:6px}
 .aviso{font-size:14px;font-weight:600;margin:4px 2px 10px}
 .aviso:empty{display:none}
-.grupo{font-size:13px;color:var(--tx2);margin:16px 4px 6px;font-weight:600}
+.grupo{font-size:14px;color:var(--tx2);margin:16px 4px 6px;font-weight:600}
 .card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;
   -webkit-tap-highlight-color:transparent}
 .cab{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
 .lado{font-size:12px;color:var(--tx2)}
+.chip{display:inline-block;font-size:12px;font-weight:600;color:#fff;border-radius:6px;
+  padding:1px 7px;margin-right:6px}
+.chip.compra{background:var(--compra);color:#181A20}
+.chip.venta{background:var(--venta)}
+.card.compra{border-left:5px solid var(--compra)}
+.card.venta{border-left:5px solid var(--venta)}
 .monto{font-size:26px;font-weight:700;letter-spacing:-.4px;white-space:nowrap}
 .de{text-align:right;min-width:0}
 .nick{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
@@ -17597,25 +17631,29 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
 .fila:last-child{border-bottom:0}
 .fv{min-width:0}
 .val{font-size:16px;word-break:break-all}
-.copiar{flex:none;background:var(--btn);color:var(--btntx);border:0;border-radius:9px;
-  padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer;min-width:84px}
+.copiar{flex:none;background:var(--acento2);color:#181A20;border:0;border-radius:9px;
+  padding:8px 16px;font-size:16px;font-weight:600;cursor:pointer;min-width:88px;min-height:44px}
 .copiar:active{opacity:.75}
+.copiar.todo{display:block;width:100%;margin:8px 0 4px}
 .copiar[disabled]{opacity:.7}
-.nota{font-size:13px;color:var(--tx2);padding:6px 0}
-.grande{font-size:19px;font-weight:650;padding:6px 0 2px}
-.titular{font-size:14px;font-weight:600;padding:8px 0 2px}
+.nota{font-size:14px;color:var(--tx2);padding:6px 0}
+.grande{font-size:20px;font-weight:650;padding:6px 0 2px}
+.titular-ok{font-size:14px;color:var(--tx2);padding:8px 0 2px}
+.otra{border:2px solid var(--tx);border-left:5px solid var(--compra);padding:10px 12px}
+.otra-linea{font-size:14px;font-weight:700;padding-top:6px}
 .vieja .card,.vieja .datos,.gris-todo{opacity:.45;filter:grayscale(1)}
 .vacio{text-align:center;color:var(--tx2);padding:18px 0}
 .datos{background:var(--card);border-radius:14px;padding:6px 14px;margin-top:8px}
-.pie{font-size:11px;color:var(--tx2);text-align:center;margin-top:16px}
+.pie{font-size:12px;color:var(--tx2);text-align:center;margin-top:16px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="arriba" id="arriba">
     <div class="kpis">
-      <div class="kpi"><div class="rot">Caja estimada</div><div class="big" id="caja">—</div></div>
-      <div class="kpi"><div class="rot">Para comprar</div><div class="big" id="para">—</div></div>
+      <div class="kpi"><div class="rot">Caja estimada</div><div class="big num" id="caja">—</div></div>
+      <div class="kpi"><div class="rot">Para comprar</div><div class="big num" id="para">—</div>
+        <div class="rot" id="paraUsdt"></div></div>
     </div>
     <div class="gris" id="ancla"></div>
   </div>
@@ -17684,10 +17722,11 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
   }
 
   function copiar(texto, boton) {
+    var original = boton.textContent;
     var listo = function () {
       boton.textContent = "Copiado";
       boton.disabled = true;
-      setTimeout(function () { boton.textContent = "Copiar"; boton.disabled = false; }, 1000);
+      setTimeout(function () { boton.textContent = original; boton.disabled = false; }, 1000);
     };
     var aMano = function () {
       var t = document.createElement("textarea");
@@ -17713,12 +17752,12 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred("light"); } catch (e) {} }
   }
 
-  function fila(rotulo, mostrar, copia) {
+  function fila(rotulo, mostrar, copia, num) {
     var f = el("div", "fila");
     var izq = el("div", "fv");
     if (rotulo) izq.appendChild(el("div", "rot", rotulo));
     var vacio = mostrar === null || mostrar === undefined || mostrar === "";
-    izq.appendChild(el("div", "val", vacio ? "—" : mostrar));
+    izq.appendChild(el("div", num ? "val num" : "val", vacio ? "—" : mostrar));
     f.appendChild(izq);
     var texto = (copia === undefined ? mostrar : copia);
     if (!vacio && texto !== null && texto !== undefined && String(texto) !== "") {
@@ -17746,24 +17785,46 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
   }
   function cola(orden) { var s = String(orden || ""); return s.length > 4 ? "…" + s.slice(-4) : s; }
 
+  // COL81 (pedido 6-dic): el MISMO bloque que copia el bot (n8n/Bloque_de_pago.js),
+  // para pegarlo de una vez. El monto va aparte, igual que en el bot.
+  function bloqueBot(p) {
+    var l = [];
+    var poner = function (rotulo, v) {
+      v = (v === null || v === undefined) ? "" : String(v).trim();
+      if (v) l.push(rotulo + v);
+    };
+    poner("Nombre: ", p.nombre);
+    poner("Rut: ", p.rut);
+    poner("Banco: ", p.banco);
+    poner("Tipo: ", p.tipo);
+    poner("Número Cuenta: ", String(p.cuenta === null || p.cuenta === undefined ? "" : p.cuenta).replace(/\s+/g, ""));
+    poner("Correo: ", p.correo);
+    return l.join("\n");
+  }
+
   function detalleCompra(d, o, p) {
     if (!p) {
       d.appendChild(el("div", "nota", "Todavía sin el bloque de pago: datos en camino."));
-      d.appendChild(fila("Monto", pesos(o.clp), entero(o.clp)));
+      d.appendChild(fila("Monto", entero(o.clp), entero(o.clp), true));
       return;
     }
     if (p.mismo_titular === true) {
-      d.appendChild(el("div", "titular", "Mismo titular que en Binance"));
-    } else if (p.mismo_titular === false) {
-      d.appendChild(el("div", "titular", "Otra persona: " + (p.titular_binance || "sin nombre en Binance")));
+      d.appendChild(el("div", "titular-ok", "Mismo titular que en Binance"));
+    }
+    var todo = bloqueBot(p);
+    if (todo) {
+      var bt = el("button", "copiar todo", "Copiar todo");
+      bt.type = "button";
+      bt.addEventListener("click", function (ev) { ev.stopPropagation(); copiar(todo, bt); });
+      d.appendChild(bt);
     }
     d.appendChild(fila("Nombre", p.nombre));
-    d.appendChild(fila("RUT", p.rut));
+    d.appendChild(fila("RUT", p.rut, undefined, true));
     d.appendChild(fila("Banco", p.banco));
     d.appendChild(fila("Tipo", p.tipo));
-    d.appendChild(fila("N° de cuenta", p.cuenta, sinEspacios(p.cuenta)));
+    d.appendChild(fila("N° de cuenta", p.cuenta, sinEspacios(p.cuenta), true));
     if (p.correo) d.appendChild(fila("Correo", p.correo));
-    d.appendChild(fila("Monto", pesos(o.clp), entero(o.clp)));
+    d.appendChild(fila("Monto", entero(o.clp), entero(o.clp), true));
     if (p.monto && num(p.monto) !== null && num(o.clp) !== null && Math.round(num(p.monto)) !== Math.round(num(o.clp))) {
       d.appendChild(el("div", "nota", "Ojo: el bloque de pago dice " + pesos(p.monto) + "."));
     }
@@ -17785,18 +17846,27 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
   }
 
   function tarjeta(o, pagos, g) {
-    var c = el("div", "card");
+    var clave = String(o.orden);
+    var p = o.lado === "compra" ? pagos[clave] : null;
+    var otra = !!(p && p.mismo_titular === false);   // pago de terceros: se ve sin abrir
+    var lado = o.lado === "compra" ? "compra" : "venta";
+    var c = el("div", "card " + lado + (otra ? " otra" : ""));
     var cab = el("div", "cab");
     var iz = el("div", "iz");
-    iz.appendChild(el("div", "lado", (o.lado === "compra" ? "Compra" : "Venta") + " · " + palabra(o, g)));
-    iz.appendChild(el("div", "monto", pesos(o.clp)));
+    var ld = el("div", "lado");
+    ld.appendChild(el("span", "chip " + lado, lado === "compra" ? "Compra" : "Venta"));
+    ld.appendChild(document.createTextNode(palabra(o, g)));
+    iz.appendChild(ld);
+    iz.appendChild(el("div", "monto num", pesos(o.clp)));
     var de = el("div", "de");
     de.appendChild(el("div", "nick", o.nick || ""));
     de.appendChild(el("div", "min", minutos(o.abierta_ms)));
     cab.appendChild(iz);
     cab.appendChild(de);
     c.appendChild(cab);
-    var clave = String(o.orden);
+    if (otra) {
+      c.appendChild(el("div", "otra-linea", "⚠️ Otra persona: " + (p.titular_binance || "sin nombre en Binance")));
+    }
     c.addEventListener("click", function () {
       if (abiertas[clave]) delete abiertas[clave]; else abiertas[clave] = true;
       pintar(true);
@@ -17833,6 +17903,12 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
       if (hoy && dia !== hoy) t += " del " + dia.slice(8, 10) + "-" + dia.slice(5, 7);
     }
     $("ancla").textContent = t;
+    var u = "";
+    if (hayFoto && a.para_comprar_usdt !== null && a.para_comprar_usdt !== undefined && num(a.precio_ref) !== null) {
+      u = "≈ " + Number(a.para_comprar_usdt).toLocaleString("es-CL") + " USDT a $" +
+          num(a.precio_ref).toLocaleString("es-CL", { maximumFractionDigits: 2 });
+    }
+    $("paraUsdt").textContent = u;
   }
 
   var pintado = "";       // lo ultimo que se pinto: si no cambio nada, no se repinta
@@ -17886,12 +17962,11 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
 
     vaciar(mis);
     var md = foto.mis_datos;
-    if (md && typeof md === "object") {
+    // Pedido 6-dic: el resto de sus datos ya lo tiene en el portapapeles.
+    if (md && typeof md === "object" && md.cuenta) {
       mis.appendChild(el("div", "grupo", "Tus datos"));
       var caja = el("div", "datos");
-      ["nombre", "rut", "banco", "tipo", "cuenta", "correo"].forEach(function (k) {
-        if (md[k]) caja.appendChild(fila("", md[k], k === "cuenta" ? sinEspacios(md[k]) : String(md[k]).trim()));
-      });
+      caja.appendChild(fila("Tu N° de cuenta", md.cuenta, sinEspacios(md.cuenta), true));
       mis.appendChild(caja);
     }
   }
