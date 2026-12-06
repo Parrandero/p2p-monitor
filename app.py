@@ -19,7 +19,7 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL81"
+VERSION       = "COL82"
 VERSION_FECHA = "2026-12-06"
 
 config = {
@@ -17586,6 +17586,7 @@ MESA_HTML = r'''<!doctype html>
      el verde y el rojo SOLO dicen el lado, nunca un estado ni una alarma. */
   --acento:#F0B90B;--acento2:#FCD535;--oscuro:#1E2329;
   --compra:#0ECB81;--venta:#F6465D;
+  --venta-chip:#D9304F;   /* un poco mas oscuro: el blanco encima se lee (4,7 a 1) */
 }
 /* COL81: el gris del texto chico, mezclado con el color del texto: 4,5 a 1 o mas
    en claro y en oscuro (solo el hint de Telegram daba 3,3). */
@@ -17610,6 +17611,9 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
 .gris{font-size:12px;color:var(--tx2);margin-top:6px}
 .aviso{font-size:14px;font-weight:600;margin:4px 2px 10px}
 .aviso:empty{display:none}
+/* COL82: foto vieja = franja fija arriba, imposible de no ver */
+.aviso.franja{position:sticky;top:0;z-index:5;background:#FFB020;color:#181A20;
+  border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;font-weight:700}
 .grupo{font-size:14px;color:var(--tx2);margin:16px 4px 6px;font-weight:600}
 .card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;
   -webkit-tap-highlight-color:transparent}
@@ -17618,12 +17622,13 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
 .chip{display:inline-block;font-size:12px;font-weight:600;color:#fff;border-radius:6px;
   padding:1px 7px;margin-right:6px}
 .chip.compra{background:var(--compra);color:#181A20}
-.chip.venta{background:var(--venta)}
+.chip.venta{background:var(--venta-chip)}
 .card.compra{border-left:5px solid var(--compra)}
 .card.venta{border-left:5px solid var(--venta)}
 .monto{font-size:26px;font-weight:700;letter-spacing:-.4px;white-space:nowrap}
-.de{text-align:right;min-width:0}
-.nick{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
+.de{text-align:right;min-width:0;flex:1}
+.lado{white-space:nowrap}
+.nick{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .min{font-size:12px;color:var(--tx2)}
 .det{border-top:1px solid var(--linea);margin-top:10px;padding-top:6px;cursor:default}
 .fila{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;
@@ -17635,6 +17640,25 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
   padding:8px 16px;font-size:16px;font-weight:600;cursor:pointer;min-width:88px;min-height:44px}
 .copiar:active{opacity:.75}
 .copiar.todo{display:block;width:100%;margin:8px 0 4px}
+/* COL82: color por estado (pedido 6-dic). No usa el verde/rojo del lado. */
+.est{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px}
+.est.g0{background:#F0B90B;color:#181A20}
+.est.g1{background:#1D6FD8;color:#fff}
+.est.g2{background:#F7931A;color:#181A20}
+.est.g3{background:rgba(128,128,128,.22);color:var(--tx)}
+.est.g4{background:#7E3FD1;color:#fff}
+.acc{display:flex;gap:8px;align-items:center;margin-top:10px}
+.acc .copiar.todo{flex:1;width:auto;margin:0}
+.acc .espera{flex:1;padding:0}
+.flecha{flex:none;width:44px;height:44px;border-radius:9px;border:1px solid var(--linea);
+  background:transparent;color:var(--tx);font-size:20px;line-height:1;cursor:pointer}
+.cab .flecha{align-self:center}
+.marca{font-size:14px;font-weight:600;padding-top:6px}
+.marca:empty{display:none}
+.cerrada-linea{font-size:16px;font-weight:600;padding-top:6px}
+.acceso{display:block;margin:14px auto 0;background:transparent;color:var(--tx);
+  border:1px solid var(--linea);border-radius:9px;padding:10px 14px;font-size:14px;min-height:44px}
+.acceso[hidden]{display:none}
 .copiar[disabled]{opacity:.7}
 .nota{font-size:14px;color:var(--tx2);padding:6px 0}
 .grande{font-size:20px;font-weight:650;padding:6px 0 2px}
@@ -17662,6 +17686,7 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     <div id="lista"></div>
     <div id="misDatos"></div>
   </div>
+  <button type="button" class="acceso" id="acceso" hidden>📲 Poner la mesa en la pantalla de inicio</button>
   <div class="pie">Sólo para mirar y copiar · __VERSION__</div>
 </div>
 <script>
@@ -17752,6 +17777,23 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred("light"); } catch (e) {} }
   }
 
+  // COL82: marca de "ya copiaste" por compra, para no perder el hilo en el bar.
+  // Vive en este telefono (localStorage, siempre con try: puede no estar). Vale
+  // mientras la orden siga en el mismo estado, y como mucho 6 h.
+  var marcas = {};
+  try { marcas = JSON.parse(localStorage.getItem("mesa_marcas") || "{}") || {}; } catch (e) { marcas = {}; }
+  function marcar(orden, estado) {
+    var limite = Date.now() - 6 * 3600 * 1000;
+    marcas[orden] = { t: Date.now(), estado: estado };
+    Object.keys(marcas).forEach(function (k) { if (!marcas[k] || marcas[k].t < limite) delete marcas[k]; });
+    try { localStorage.setItem("mesa_marcas", JSON.stringify(marcas)); } catch (e) {}
+  }
+  function textoMarca(orden, estado) {
+    var m = marcas[orden];
+    if (!m || m.estado !== estado || Date.now() - m.t > 6 * 3600 * 1000) return "";
+    return "✓ Copiaste los datos a las " + hora(m.t);
+  }
+
   function fila(rotulo, mostrar, copia, num) {
     var f = el("div", "fila");
     var izq = el("div", "fv");
@@ -17781,7 +17823,7 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     if (g === 1) return "entró la plata";
     if (g === 2) return "dice que pagó";
     if (g === 4) return "en apelación";
-    return o.lado === "compra" ? "esperando que libere" : "esperando que pague";
+    return o.lado === "compra" ? "le toca liberar" : "le toca pagar";   // cortas: no saltan de linea
   }
   function cola(orden) { var s = String(orden || ""); return s.length > 4 ? "…" + s.slice(-4) : s; }
 
@@ -17802,7 +17844,7 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     return l.join("\n");
   }
 
-  function detalleCompra(d, o, p) {
+  function detalleCompra(d, o, p, conTodo) {
     if (!p) {
       d.appendChild(el("div", "nota", "Todavía sin el bloque de pago: datos en camino."));
       d.appendChild(fila("Monto", entero(o.clp), entero(o.clp), true));
@@ -17812,7 +17854,7 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
       d.appendChild(el("div", "titular-ok", "Mismo titular que en Binance"));
     }
     var todo = bloqueBot(p);
-    if (todo) {
+    if (todo && conTodo) {     // en la compra por pagar ya esta arriba, a la vista
       var bt = el("button", "copiar todo", "Copiar todo");
       bt.type = "button";
       bt.addEventListener("click", function (ev) { ev.stopPropagation(); copiar(todo, bt); });
@@ -17831,15 +17873,13 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     if (p.aviso) d.appendChild(el("div", "nota", p.aviso));
   }
 
-  function detalleVenta(d, o) {
-    if (o.plata) {
-      var h = hora(o.plata.hora_ms);
-      d.appendChild(el("div", "grande", "Entró " + pesos(o.plata.monto) + (h ? " a las " + h : "")));
+  function detalleVenta(d, o, g) {
+    if (o.plata) {      // lo que entro y la hora ya se ven con la tarjeta cerrada
       if (o.plata.rut) d.appendChild(el("div", "nota", "RUT " + o.plata.rut));
       if (num(o.plata.monto) !== null && num(o.clp) !== null && Math.round(num(o.plata.monto)) !== Math.round(num(o.clp))) {
         d.appendChild(el("div", "nota", "La orden es por " + pesos(o.clp) + "."));
       }
-    } else {
+    } else if (g !== 2) {   // en "dice que pagó" ya se ve con la tarjeta cerrada
       d.appendChild(el("div", "grande", "Todavía no veo la plata"));
       if (o.porque_no) d.appendChild(el("div", "nota", o.porque_no));
     }
@@ -17855,7 +17895,7 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     var iz = el("div", "iz");
     var ld = el("div", "lado");
     ld.appendChild(el("span", "chip " + lado, lado === "compra" ? "Compra" : "Venta"));
-    ld.appendChild(document.createTextNode(palabra(o, g)));
+    ld.appendChild(el("span", "est g" + g, palabra(o, g)));    // COL82: color por estado
     iz.appendChild(ld);
     iz.appendChild(el("div", "monto num", pesos(o.clp)));
     var de = el("div", "de");
@@ -17867,14 +17907,63 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     if (otra) {
       c.appendChild(el("div", "otra-linea", "⚠️ Otra persona: " + (p.titular_binance || "sin nombre en Binance")));
     }
-    c.addEventListener("click", function () {
+    // COL82: en las ventas, lo que hace falta para liberar se ve sin abrir.
+    if (lado === "venta" && o.plata) {
+      var hh = hora(o.plata.hora_ms);
+      c.appendChild(el("div", "cerrada-linea", "Entró " + pesos(o.plata.monto) + (hh ? " · " + hh : "")));
+    } else if (lado === "venta" && g === 2) {
+      c.appendChild(el("div", "cerrada-linea", "Todavía no veo la plata"));
+      if (o.porque_no) c.appendChild(el("div", "nota", o.porque_no));
+    }
+    // COL82: "✓ Copiaste los datos a las HH:MM" (solo compras).
+    var mk = el("div", "marca", lado === "compra" ? textoMarca(clave, o.estado) : "");
+    c.appendChild(mk);
+    var anotar = function () {
+      if (lado !== "compra") return;
+      marcar(clave, o.estado);
+      mk.textContent = textoMarca(clave, o.estado);
+    };
+    var alternar = function () {
       if (abiertas[clave]) delete abiertas[clave]; else abiertas[clave] = true;
       pintar(true);
-    });
+    };
+    c.addEventListener("click", alternar);
+    // COL82 (pedido 6-dic): la flecha despliega los datos de a uno.
+    var flecha = el("button", "flecha", abiertas[clave] ? "▴" : "▾");
+    flecha.type = "button";
+    flecha.setAttribute("aria-label", abiertas[clave] ? "Cerrar" : "Ver cada dato");
+    flecha.addEventListener("click", function (ev) { ev.stopPropagation(); alternar(); });
+    // COL82: en una compra por pagar, Copiar todo y el monto quedan a mano SIN abrir la tarjeta.
+    var porPagar = o.lado === "compra" && g === 0;
+    if (porPagar) {
+      var acc = el("div", "acc");
+      acc.addEventListener("click", function (ev) { ev.stopPropagation(); });
+      var todo = p ? bloqueBot(p) : "";
+      if (todo) {
+        var bt = el("button", "copiar todo", "Copiar todo");
+        bt.type = "button";
+        bt.addEventListener("click", function (ev) { ev.stopPropagation(); copiar(todo, bt); anotar(); });
+        acc.appendChild(bt);
+      } else {
+        acc.appendChild(el("div", "nota espera", "Datos en camino"));
+      }
+      var bm = el("button", "copiar", "Monto");
+      bm.type = "button";
+      bm.addEventListener("click", function (ev) { ev.stopPropagation(); copiar(entero(o.clp), bm); anotar(); });
+      acc.appendChild(bm);
+      acc.appendChild(flecha);
+      c.appendChild(acc);
+    } else {
+      cab.appendChild(flecha);     // 44 px, al lado del nick
+    }
     if (abiertas[clave]) {
       var d = el("div", "det");
       d.addEventListener("click", function (ev) { ev.stopPropagation(); });
-      if (o.lado === "compra") detalleCompra(d, o, pagos[clave]); else detalleVenta(d, o);
+      // cualquier Copiar de adentro tambien deja la marca (en captura: el boton corta el burbujeo)
+      d.addEventListener("click", function (ev) {
+        if (ev.target && ev.target.classList && ev.target.classList.contains("copiar")) anotar();
+      }, true);
+      if (o.lado === "compra") detalleCompra(d, o, pagos[clave], !porPagar); else detalleVenta(d, o, g);
       var extra = [];
       if (o.usdt) extra.push(o.usdt + " USDT");
       if (o.precio) extra.push("a " + o.precio);
@@ -17934,8 +18023,10 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
     pintado = firma;
     cuerpo.className = vieja ? "vieja" : "";
     $("arriba").className = vieja ? "arriba gris-todo" : "arriba";
+    $("aviso").className = vieja ? "aviso franja" : "aviso";
     if (vieja) {
-      $("aviso").textContent = "La foto tiene " + Math.max(1, Math.floor(edad / 60)) + " min: la mesa no está mandando";
+      $("aviso").textContent = "⏸ La foto tiene " + Math.max(1, Math.floor(edad / 60)) +
+        " min: la mesa no está mandando. Revisa en Binance antes de pagar.";
     } else if (sinRed) {
       $("aviso").textContent = "Sin conexión con el monitor, reintento en 5 s";
     } else {
@@ -17955,7 +18046,7 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
       if (!g.length) return;
       hay = true;
       g.sort(function (a, b) { return (Number(a.abierta_ms) || 0) - (Number(b.abierta_ms) || 0); });
-      lista.appendChild(el("div", "grupo", GRUPOS[i]));
+      lista.appendChild(el("div", "grupo g" + i, GRUPOS[i]));
       g.forEach(function (o) { lista.appendChild(tarjeta(o, pagos, i)); });
     });
     if (!hay) lista.appendChild(el("div", "vacio", "No hay órdenes abiertas."));
@@ -18014,6 +18105,22 @@ html,body{margin:0;background:var(--fondo);color:var(--tx);
       })
       .then(function () { clearTimeout(tope); pidiendo = false; });
   }
+
+  // COL82 (pedido 6-dic): acceso directo en la pantalla de inicio del telefono.
+  // Solo si el Telegram del telefono lo permite (Bot API 8.0 o mas nueva).
+  (function () {
+    var b = $("acceso");
+    if (!tg || typeof tg.addToHomeScreen !== "function" ||
+        (tg.isVersionAtLeast && !tg.isVersionAtLeast("8.0"))) return;
+    var mostrar = function (st) { b.hidden = (st === "added" || st === "unsupported"); };
+    b.addEventListener("click", function () { try { tg.addToHomeScreen(); } catch (e) {} });
+    try { tg.onEvent("homeScreenAdded", function () { b.hidden = true; }); } catch (e) {}
+    if (typeof tg.checkHomeScreenStatus === "function") {
+      try { tg.checkHomeScreenStatus(mostrar); } catch (e) { b.hidden = false; }
+    } else {
+      b.hidden = false;
+    }
+  })();
 
   pedir();
   setInterval(pedir, 5000);
