@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL79"
-VERSION_FECHA = "2026-11-29"
+VERSION       = "COL80"
+VERSION_FECHA = "2026-12-06"
 
 config = {
     "MONEDA":               "USDT",
@@ -17298,6 +17298,668 @@ def api_skipo_movimientos():
     # Reenviar el lote entero es seguro: lo ya guardado cuenta como igual.
     return jsonify({"ok": not errores, **res, "errores": errores, "saldo": saldo_estado})
 # ── FIN SKIPO (COL78) ──
+
+
+# ══════════════════════════════════════════════════════════════
+#  MESA (COL80) — la mesa como pantalla dentro de Telegram (Mini App)
+# ══════════════════════════════════════════════════════════════
+# Plan: docs/superpowers/plans/2026-12-05-mesa-en-telegram.md (tareas 1 a 3).
+# Diseño: docs/superpowers/specs/2026-12-06-mesa-en-telegram-design.md
+#
+# n8n manda una "foto" de la mesa (POST /api/mesa/foto) y los datos de pago de
+# cada compra (POST /api/mesa/pago). Se guardan SOLO EN MEMORIA, nunca en la
+# base: son datos de clientes. Un reinicio (o el reciclado de las 04:30) los
+# borra y n8n los vuelve a mandar en la vuelta siguiente.
+# La pagina /mesa los lee cada 5 s por GET /api/mesa/datos, que exige la firma
+# initData de Telegram de SU usuario. Sin MESA_BOT_TOKEN: 503 (cerrado).
+# Solo mirar y copiar: nada de aca marca pagado, libera ni mueve plata.
+import hashlib as _mesa_hashlib
+import hmac as _mesa_hmac
+import json as _mesa_json
+import os
+import threading
+import time
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from urllib.parse import parse_qsl as _mesa_parse_qsl
+
+MESA_USUARIO = 1394802061            # su usuario de Telegram (= su chat con el bot)
+MESA_MAX_BYTES = 256 * 1024          # tope de cada envio, se mira ANTES de parsear
+MESA_PAGOS_MAX = 60                  # datos de pago guardados como maximo
+MESA_PAGOS_SEG = 6 * 3600            # y se borran a las 6 h
+MESA_FIRMA_SEG = 24 * 3600           # la firma de Telegram vale 24 h
+MESA_FIRMA_FUTURO_SEG = 300          # tolerancia por reloj adelantado
+
+_MESA = {"foto": None, "recibido": 0.0, "pagos": {}}   # pagos: {orden: {"d": dict, "t": float}}
+_MESA_LOCK = threading.Lock()
+
+
+def _mesa_respuesta(d, st=200):
+    r = jsonify(d)
+    r.headers["Cache-Control"] = "no-store"
+    return r if st == 200 else (r, st)
+
+
+def _mesa_post_autorizado():
+    """Como _token_ok(), pero SIN la puerta abierta de cuando falta APP_TOKEN:
+    aca alguien de afuera podria meter una cuenta bancaria falsa en los datos
+    de pago y el la copiaria para transferir."""
+    return bool(APP_TOKEN) and _token_ok()
+
+
+def _mesa_leer_cuerpo():
+    """(objeto, None) o (None, 413|400). Lee con tope: nunca mas de 256 KB."""
+    largo = request.content_length
+    if largo is not None and largo > MESA_MAX_BYTES:
+        return None, 413
+    crudo = request.stream.read(MESA_MAX_BYTES + 1) or b""
+    if len(crudo) > MESA_MAX_BYTES:
+        return None, 413
+    try:
+        obj = _mesa_json.loads(crudo.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None, 400
+    if not isinstance(obj, dict):
+        return None, 400
+    return obj, None
+
+
+def _mesa_error_cuerpo(st):
+    if st == 413:
+        return _mesa_respuesta({"ok": False, "error": "el cuerpo pasa los 256 KB"}, 413)
+    return _mesa_respuesta({"ok": False, "error": "el cuerpo tiene que ser un objeto JSON"}, 400)
+
+
+def _mesa_purgar(ahora):
+    """Borra los datos de pago de mas de 6 h. Llamar con _MESA_LOCK tomado."""
+    pagos = _MESA["pagos"]
+    for k in [k for k, v in pagos.items() if ahora - v["t"] >= MESA_PAGOS_SEG]:
+        del pagos[k]
+
+
+@app.route("/api/mesa/foto", methods=["POST"])
+def api_mesa_foto():
+    """COL80. n8n manda la foto de la mesa (X-App-Token). Reemplaza la anterior.
+    Cuerpo: {"v":1,"ts_ms":..,"abiertas":[..],"mis_datos":{..}} (contrato del plan)."""
+    if not _mesa_post_autorizado():
+        return _mesa_respuesta({"ok": False, "error": "no autorizado"}, 401)
+    data, st = _mesa_leer_cuerpo()
+    if st:
+        return _mesa_error_cuerpo(st)
+    with _MESA_LOCK:
+        _MESA["foto"] = data
+        _MESA["recibido"] = time.time()
+    return _mesa_respuesta({"ok": True})
+
+
+@app.route("/api/mesa/pago", methods=["POST"])
+def api_mesa_pago():
+    """COL80. Datos de pago de UNA compra (X-App-Token). La misma orden pisa a
+    la anterior. Quedan como maximo 60 y vencen a las 6 h."""
+    if not _mesa_post_autorizado():
+        return _mesa_respuesta({"ok": False, "error": "no autorizado"}, 401)
+    data, st = _mesa_leer_cuerpo()
+    if st:
+        return _mesa_error_cuerpo(st)
+    orden = data.get("orden")
+    if isinstance(orden, bool) or not isinstance(orden, (str, int)) or not str(orden).strip():
+        return _mesa_respuesta({"ok": False, "error": "falta la orden"}, 400)
+    clave = str(orden).strip()
+    ahora = time.time()
+    with _MESA_LOCK:
+        _mesa_purgar(ahora)
+        pagos = _MESA["pagos"]
+        pagos.pop(clave, None)
+        pagos[clave] = {"d": data, "t": ahora}
+        while len(pagos) > MESA_PAGOS_MAX:
+            del pagos[min(pagos, key=lambda k: pagos[k]["t"])]
+    return _mesa_respuesta({"ok": True})
+
+
+def _initdata_ok(raw, token, ahora):
+    """Firma initData de Telegram (doc de Web Apps):
+    secreto = HMAC_SHA256(clave=b"WebAppData", msg=token)
+    hash    = HMAC_SHA256(clave=secreto, msg=campos sin hash, k=v ordenados, unidos por \\n)
+    Ademas: auth_date de menos de 24 h y user.id = MESA_USUARIO."""
+    if not raw or not token or not isinstance(raw, str) or len(raw) > 8192:
+        return False
+    try:
+        pares = _mesa_parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        return False
+    campos = {}
+    for k, v in pares:
+        if k in campos:                  # un campo repetido no se firma: se rechaza
+            return False
+        campos[k] = v
+    recibido = campos.pop("hash", "")
+    if not recibido:
+        return False
+    texto = "\n".join(f"{k}={campos[k]}" for k in sorted(campos))
+    secreto = _mesa_hmac.new(b"WebAppData", token.encode("utf-8"), _mesa_hashlib.sha256).digest()
+    calculado = _mesa_hmac.new(secreto, texto.encode("utf-8"), _mesa_hashlib.sha256).hexdigest()
+    if not _mesa_hmac.compare_digest(calculado.encode("ascii"), recibido.encode("utf-8")):
+        return False
+    try:
+        auth = int(campos.get("auth_date", ""))
+    except ValueError:
+        return False
+    if ahora - auth > MESA_FIRMA_SEG or auth - ahora > MESA_FIRMA_FUTURO_SEG:
+        return False
+    try:
+        user = _mesa_json.loads(campos.get("user", ""))
+    except ValueError:
+        return False
+    uid = user.get("id") if isinstance(user, dict) else None
+    return type(uid) is int and uid == MESA_USUARIO
+
+
+def _mesa_clp(x):
+    """Monto CLP como Decimal exacto (desde texto), o None si no se puede leer."""
+    if x is None or isinstance(x, bool):
+        return None
+    try:
+        d = Decimal(str(x).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    if not d.is_finite() or d < 0:
+        return None
+    return d
+
+
+def _mesa_entero(d):
+    return int(d.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _mesa_arriba(foto, inv):
+    """Lo de arriba de la pantalla, en enteros CLP (cuentas del plan):
+    caja_estimada = saldos.clp del inventario − compras BUYER_PAYED (la plata ya
+                    salio) + ventas con plata (ya entro; cuenta plata.monto)
+    compras_sin_pagar_clp = compras PENDING/TRADING
+    para_comprar = caja_estimada − compras_sin_pagar_clp
+    Sin inventario anclado, con alerta, o con un monto ilegible: los tres None
+    (no se inventa una caja)."""
+    ancla_ts = None
+    if isinstance(inv, dict) and isinstance(inv.get("ancla"), dict):
+        ancla_ts = str(inv["ancla"].get("ts") or "")[:19] or None
+    nulos = {"caja_estimada": None, "para_comprar": None, "compras_sin_pagar_clp": None,
+             "ancla_ts": ancla_ts}
+    if not isinstance(inv, dict) or not inv.get("configurado") or inv.get("alerta"):
+        return nulos
+    caja = _mesa_clp((inv.get("saldos") or {}).get("clp"))
+    if caja is None:
+        return nulos
+    sin_pagar = Decimal(0)
+    abiertas = foto.get("abiertas") if isinstance(foto, dict) else None
+    for o in abiertas if isinstance(abiertas, list) else []:
+        if not isinstance(o, dict):
+            continue
+        lado, estado = o.get("lado"), o.get("estado")
+        if lado == "compra" and estado in ("PENDING", "TRADING"):
+            m = _mesa_clp(o.get("clp"))
+            if m is None:
+                return nulos
+            sin_pagar += m
+        elif lado == "compra" and estado == "BUYER_PAYED":
+            m = _mesa_clp(o.get("clp"))
+            if m is None:
+                return nulos
+            caja -= m
+        elif lado == "venta" and isinstance(o.get("plata"), dict):
+            m = _mesa_clp(o["plata"].get("monto"))
+            if m is None:
+                m = _mesa_clp(o.get("clp"))
+            if m is None:
+                return nulos
+            caja += m
+    return {"caja_estimada": _mesa_entero(caja),
+            "para_comprar": _mesa_entero(caja - sin_pagar),
+            "compras_sin_pagar_clp": _mesa_entero(sin_pagar),
+            "ancla_ts": ancla_ts}
+
+
+@app.route("/api/mesa/datos", methods=["GET"])
+def api_mesa_datos():
+    """COL80. Lo que lee la pagina /mesa. Header X-Telegram-Init-Data con la
+    firma de Telegram. Devuelve la foto, los datos de pago de las compras
+    abiertas y 'arriba' (caja estimada)."""
+    token = os.environ.get("MESA_BOT_TOKEN", "").strip()
+    if not token:
+        return _mesa_respuesta({"ok": False, "error": "falta MESA_BOT_TOKEN"}, 503)
+    ahora = time.time()
+    if not _initdata_ok(request.headers.get("X-Telegram-Init-Data", ""), token, ahora):
+        return _mesa_respuesta({"ok": False, "error": "no autorizado"}, 401)
+    with _MESA_LOCK:
+        _mesa_purgar(ahora)
+        foto, recibido = _MESA["foto"], _MESA["recibido"]
+        pagos = {k: v["d"] for k, v in _MESA["pagos"].items()}
+    if foto is None:
+        return _mesa_respuesta({"ok": False, "error": "sin foto todavía"}, 503)
+    abiertas = foto.get("abiertas") if isinstance(foto.get("abiertas"), list) else []
+    nums = {str(o.get("orden")).strip() for o in abiertas
+            if isinstance(o, dict) and o.get("orden") is not None}
+    try:
+        inv = api_inventario().get_json()
+    except Exception as e:
+        print(f"[MESA inventario] {e}")
+        inv = None
+    return _mesa_respuesta({
+        "ok": True,
+        "edad_seg": int(max(0.0, ahora - recibido)),
+        "foto": foto,
+        "pagos": {k: v for k, v in pagos.items() if k in nums},
+        "arriba": _mesa_arriba(foto, inv),
+    })
+
+
+MESA_HTML = r'''<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Mesa</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --fondo:var(--tg-theme-secondary-bg-color,#efeff4);
+  --card:var(--tg-theme-bg-color,#ffffff);
+  --tx:var(--tg-theme-text-color,#1c1c1e);
+  --tx2:var(--tg-theme-hint-color,#8e8e93);
+  --btn:var(--tg-theme-button-color,#2481cc);
+  --btntx:var(--tg-theme-button-text-color,#ffffff);
+  --linea:rgba(128,128,128,.18);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--tx);
+  font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+.wrap{max-width:520px;margin:0 auto;padding:12px 12px 28px}
+.arriba{background:var(--card);border-radius:14px;padding:14px 14px 10px;margin-bottom:10px}
+.kpis{display:flex;gap:12px}
+.kpi{flex:1;min-width:0}
+.rot{font-size:12px;color:var(--tx2)}
+.big{font-size:24px;font-weight:650;letter-spacing:-.3px;white-space:nowrap}
+.gris{font-size:12px;color:var(--tx2);margin-top:6px}
+.aviso{font-size:14px;font-weight:600;margin:4px 2px 10px}
+.aviso:empty{display:none}
+.grupo{font-size:13px;color:var(--tx2);margin:16px 4px 6px;font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.cab{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.lado{font-size:12px;color:var(--tx2)}
+.monto{font-size:26px;font-weight:700;letter-spacing:-.4px;white-space:nowrap}
+.de{text-align:right;min-width:0}
+.nick{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
+.min{font-size:12px;color:var(--tx2)}
+.det{border-top:1px solid var(--linea);margin-top:10px;padding-top:6px;cursor:default}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;
+  border-bottom:1px solid var(--linea)}
+.fila:last-child{border-bottom:0}
+.fv{min-width:0}
+.val{font-size:16px;word-break:break-all}
+.copiar{flex:none;background:var(--btn);color:var(--btntx);border:0;border-radius:9px;
+  padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer;min-width:84px}
+.copiar:active{opacity:.75}
+.copiar[disabled]{opacity:.7}
+.nota{font-size:13px;color:var(--tx2);padding:6px 0}
+.grande{font-size:19px;font-weight:650;padding:6px 0 2px}
+.titular{font-size:14px;font-weight:600;padding:8px 0 2px}
+.vieja .card,.vieja .datos,.gris-todo{opacity:.45;filter:grayscale(1)}
+.vacio{text-align:center;color:var(--tx2);padding:18px 0}
+.datos{background:var(--card);border-radius:14px;padding:6px 14px;margin-top:8px}
+.pie{font-size:11px;color:var(--tx2);text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="arriba" id="arriba">
+    <div class="kpis">
+      <div class="kpi"><div class="rot">Caja estimada</div><div class="big" id="caja">—</div></div>
+      <div class="kpi"><div class="rot">Para comprar</div><div class="big" id="para">—</div></div>
+    </div>
+    <div class="gris" id="ancla"></div>
+  </div>
+  <div class="aviso" id="aviso">Cargando…</div>
+  <div id="cuerpo">
+    <div id="lista"></div>
+    <div id="misDatos"></div>
+  </div>
+  <div class="pie">Sólo para mirar y copiar · __VERSION__</div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var tg = (window.Telegram && window.Telegram.WebApp) || null;
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+  var INIT = tg ? (tg.initData || "") : "";
+
+  var abiertas = {};      // orden -> true: tarjetas desplegadas
+  var ultimo = null;      // ultima respuesta buena
+  var ultimoOk = 0;       // Date.now() de esa respuesta
+  var estado = "";        // texto de estado cuando no hay datos
+  var sinRed = false;
+  var pidiendo = false;
+
+  var GRUPOS = ["Compras por pagar", "Ventas con la plata adentro", "Pagadas, sin plata a la vista",
+                "Esperando al otro", "Apelaciones"];
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt !== undefined && txt !== null) e.textContent = String(txt);
+    return e;
+  }
+  function vaciar(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  // Montos: vienen como texto sin separadores ("30000"). Solo para MOSTRAR.
+  function num(x) {
+    if (x === null || x === undefined || x === "") return null;
+    var s = String(x).trim();
+    if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    var n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+  function pesos(x) {
+    var n = num(x);
+    return n === null ? "—" : "$" + Math.round(n).toLocaleString("es-CL");
+  }
+  function entero(x) { var n = num(x); return n === null ? "" : String(Math.round(n)); }
+  function sinEspacios(x) { return String(x === null || x === undefined ? "" : x).replace(/\s+/g, ""); }
+
+  var FMT_HORA = null;
+  try {
+    FMT_HORA = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit",
+                                                   minute: "2-digit", hour12: false });
+  } catch (e) {}
+  function hora(ms) {
+    if (!ms || !FMT_HORA) return "";
+    try { return FMT_HORA.format(new Date(Number(ms))); } catch (e) { return ""; }
+  }
+  function minutos(ms) {
+    if (!ms) return "";
+    var m = Math.floor((Date.now() - Number(ms)) / 60000);
+    if (!isFinite(m)) return "";
+    return m < 1 ? "recién" : (m + " min");
+  }
+
+  function copiar(texto, boton) {
+    var listo = function () {
+      boton.textContent = "Copiado";
+      boton.disabled = true;
+      setTimeout(function () { boton.textContent = "Copiar"; boton.disabled = false; }, 1000);
+    };
+    var aMano = function () {
+      var t = document.createElement("textarea");
+      t.value = texto;
+      t.setAttribute("readonly", "");
+      t.style.position = "fixed";
+      t.style.top = "0";
+      t.style.opacity = "0";
+      document.body.appendChild(t);
+      t.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(t);
+      if (ok) { listo(); return; }
+      boton.textContent = "No se pudo";
+      setTimeout(function () { boton.textContent = "Copiar"; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(listo, aMano);
+    } else {
+      aMano();
+    }
+    if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred("light"); } catch (e) {} }
+  }
+
+  function fila(rotulo, mostrar, copia) {
+    var f = el("div", "fila");
+    var izq = el("div", "fv");
+    if (rotulo) izq.appendChild(el("div", "rot", rotulo));
+    var vacio = mostrar === null || mostrar === undefined || mostrar === "";
+    izq.appendChild(el("div", "val", vacio ? "—" : mostrar));
+    f.appendChild(izq);
+    var texto = (copia === undefined ? mostrar : copia);
+    if (!vacio && texto !== null && texto !== undefined && String(texto) !== "") {
+      var b = el("button", "copiar", "Copiar");
+      b.type = "button";
+      b.addEventListener("click", function (ev) { ev.stopPropagation(); copiar(String(texto), b); });
+      f.appendChild(b);
+    }
+    return f;
+  }
+
+  function grupoDe(o) {
+    if (o.estado === "IN_APPEAL") return 4;
+    if (o.lado === "compra") return (o.estado === "PENDING" || o.estado === "TRADING") ? 0 : 3;
+    if (o.plata) return 1;
+    if (o.estado === "BUYER_PAYED") return 2;
+    return 3;
+  }
+  function palabra(o, g) {
+    if (g === 0) return "por pagar";
+    if (g === 1) return "entró la plata";
+    if (g === 2) return "dice que pagó";
+    if (g === 4) return "en apelación";
+    return o.lado === "compra" ? "esperando que libere" : "esperando que pague";
+  }
+  function cola(orden) { var s = String(orden || ""); return s.length > 4 ? "…" + s.slice(-4) : s; }
+
+  function detalleCompra(d, o, p) {
+    if (!p) {
+      d.appendChild(el("div", "nota", "Todavía sin el bloque de pago: datos en camino."));
+      d.appendChild(fila("Monto", pesos(o.clp), entero(o.clp)));
+      return;
+    }
+    if (p.mismo_titular === true) {
+      d.appendChild(el("div", "titular", "Mismo titular que en Binance"));
+    } else if (p.mismo_titular === false) {
+      d.appendChild(el("div", "titular", "Otra persona: " + (p.titular_binance || "sin nombre en Binance")));
+    }
+    d.appendChild(fila("Nombre", p.nombre));
+    d.appendChild(fila("RUT", p.rut));
+    d.appendChild(fila("Banco", p.banco));
+    d.appendChild(fila("Tipo", p.tipo));
+    d.appendChild(fila("N° de cuenta", p.cuenta, sinEspacios(p.cuenta)));
+    if (p.correo) d.appendChild(fila("Correo", p.correo));
+    d.appendChild(fila("Monto", pesos(o.clp), entero(o.clp)));
+    if (p.monto && num(p.monto) !== null && num(o.clp) !== null && Math.round(num(p.monto)) !== Math.round(num(o.clp))) {
+      d.appendChild(el("div", "nota", "Ojo: el bloque de pago dice " + pesos(p.monto) + "."));
+    }
+    if (p.aviso) d.appendChild(el("div", "nota", p.aviso));
+  }
+
+  function detalleVenta(d, o) {
+    if (o.plata) {
+      var h = hora(o.plata.hora_ms);
+      d.appendChild(el("div", "grande", "Entró " + pesos(o.plata.monto) + (h ? " a las " + h : "")));
+      if (o.plata.rut) d.appendChild(el("div", "nota", "RUT " + o.plata.rut));
+      if (num(o.plata.monto) !== null && num(o.clp) !== null && Math.round(num(o.plata.monto)) !== Math.round(num(o.clp))) {
+        d.appendChild(el("div", "nota", "La orden es por " + pesos(o.clp) + "."));
+      }
+    } else {
+      d.appendChild(el("div", "grande", "Todavía no veo la plata"));
+      if (o.porque_no) d.appendChild(el("div", "nota", o.porque_no));
+    }
+  }
+
+  function tarjeta(o, pagos, g) {
+    var c = el("div", "card");
+    var cab = el("div", "cab");
+    var iz = el("div", "iz");
+    iz.appendChild(el("div", "lado", (o.lado === "compra" ? "Compra" : "Venta") + " · " + palabra(o, g)));
+    iz.appendChild(el("div", "monto", pesos(o.clp)));
+    var de = el("div", "de");
+    de.appendChild(el("div", "nick", o.nick || ""));
+    de.appendChild(el("div", "min", minutos(o.abierta_ms)));
+    cab.appendChild(iz);
+    cab.appendChild(de);
+    c.appendChild(cab);
+    var clave = String(o.orden);
+    c.addEventListener("click", function () {
+      if (abiertas[clave]) delete abiertas[clave]; else abiertas[clave] = true;
+      pintar(true);
+    });
+    if (abiertas[clave]) {
+      var d = el("div", "det");
+      d.addEventListener("click", function (ev) { ev.stopPropagation(); });
+      if (o.lado === "compra") detalleCompra(d, o, pagos[clave]); else detalleVenta(d, o);
+      var extra = [];
+      if (o.usdt) extra.push(o.usdt + " USDT");
+      if (o.precio) extra.push("a " + o.precio);
+      extra.push("orden " + cola(o.orden));
+      d.appendChild(el("div", "nota", extra.join(" · ")));
+      c.appendChild(d);
+    }
+    return c;
+  }
+
+  function pintarArriba(a) {
+    var hayFoto = !!a;
+    a = a || {};
+    $("caja").textContent = (a.caja_estimada === null || a.caja_estimada === undefined) ? "—" : pesos(a.caja_estimada);
+    $("para").textContent = (a.para_comprar === null || a.para_comprar === undefined) ? "—" : pesos(a.para_comprar);
+    var t = "";
+    if (!hayFoto) {
+      t = "";
+    } else if (a.caja_estimada === null || a.caja_estimada === undefined) {
+      t = "La caja no está al día: falta anotar caja.";
+    } else if (a.ancla_ts) {
+      t = "estimada desde la caja de las " + String(a.ancla_ts).slice(11, 16);
+      var hoy = "";
+      try { hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date()); } catch (e) {}
+      var dia = String(a.ancla_ts).slice(0, 10);
+      if (hoy && dia !== hoy) t += " del " + dia.slice(8, 10) + "-" + dia.slice(5, 7);
+    }
+    $("ancla").textContent = t;
+  }
+
+  var pintado = "";       // lo ultimo que se pinto: si no cambio nada, no se repinta
+                          // (repintar a mitad de un toque se traga el "Copiar")
+  function pintar(forzar) {
+    var lista = $("lista"), mis = $("misDatos"), cuerpo = $("cuerpo");
+    if (!ultimo) {
+      pintado = "";
+      vaciar(lista);
+      vaciar(mis);
+      cuerpo.className = "";
+      $("arriba").className = "arriba";
+      pintarArriba(null);
+      $("aviso").textContent = estado || "Cargando…";
+      return;
+    }
+    var edad = (ultimo.edad_seg || 0) + (Date.now() - ultimoOk) / 1000;
+    var vieja = edad > 60;
+    var firma = JSON.stringify([ultimo.foto, ultimo.pagos, ultimo.arriba, vieja, sinRed,
+                                vieja ? Math.floor(edad / 60) : 0, Math.floor(Date.now() / 60000),
+                                Object.keys(abiertas).sort()]);
+    if (!forzar && firma === pintado) return;
+    pintado = firma;
+    cuerpo.className = vieja ? "vieja" : "";
+    $("arriba").className = vieja ? "arriba gris-todo" : "arriba";
+    if (vieja) {
+      $("aviso").textContent = "La foto tiene " + Math.max(1, Math.floor(edad / 60)) + " min: la mesa no está mandando";
+    } else if (sinRed) {
+      $("aviso").textContent = "Sin conexión con el monitor, reintento en 5 s";
+    } else {
+      $("aviso").textContent = "";
+    }
+    pintarArriba(ultimo.arriba);
+
+    var foto = ultimo.foto || {};
+    var pagos = ultimo.pagos || {};
+    var grupos = [[], [], [], [], []];
+    (Array.isArray(foto.abiertas) ? foto.abiertas : []).forEach(function (o) {
+      if (o && typeof o === "object") grupos[grupoDe(o)].push(o);
+    });
+    vaciar(lista);
+    var hay = false;
+    grupos.forEach(function (g, i) {
+      if (!g.length) return;
+      hay = true;
+      g.sort(function (a, b) { return (Number(a.abierta_ms) || 0) - (Number(b.abierta_ms) || 0); });
+      lista.appendChild(el("div", "grupo", GRUPOS[i]));
+      g.forEach(function (o) { lista.appendChild(tarjeta(o, pagos, i)); });
+    });
+    if (!hay) lista.appendChild(el("div", "vacio", "No hay órdenes abiertas."));
+
+    vaciar(mis);
+    var md = foto.mis_datos;
+    if (md && typeof md === "object") {
+      mis.appendChild(el("div", "grupo", "Tus datos"));
+      var caja = el("div", "datos");
+      ["nombre", "rut", "banco", "tipo", "cuenta", "correo"].forEach(function (k) {
+        if (md[k]) caja.appendChild(fila("", md[k], k === "cuenta" ? sinEspacios(md[k]) : String(md[k]).trim()));
+      });
+      mis.appendChild(caja);
+    }
+  }
+
+  function sinDatos(texto) {
+    ultimo = null;
+    estado = texto;
+    pintar();
+  }
+
+  function pedir() {
+    if (pidiendo || document.hidden) return;
+    if (!INIT) { sinDatos("Ábrela desde el bot"); return; }
+    pidiendo = true;
+    var ctl = window.AbortController ? new AbortController() : null;
+    var tope = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+    fetch("/api/mesa/datos", { headers: { "X-Telegram-Init-Data": INIT }, cache: "no-store",
+                               signal: ctl ? ctl.signal : undefined })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) { return { st: r.status, j: j }; });
+      })
+      .then(function (x) {
+        sinRed = false;
+        if (x.st === 200 && x.j && x.j.ok) {
+          ultimo = x.j;
+          ultimoOk = Date.now();
+          estado = "";
+          pintar();
+        } else if (x.st === 401) {
+          sinDatos("Ábrela desde el bot");
+        } else if (x.st === 503 && x.j && x.j.error === "sin foto todavía") {
+          sinDatos("Esperando la primera foto de la mesa");
+        } else if (x.st === 503 && x.j && x.j.error === "falta MESA_BOT_TOKEN") {
+          sinDatos("Falta la clave del bot en el monitor (MESA_BOT_TOKEN)");
+        } else {
+          sinRed = true;
+          if (!ultimo) estado = "El monitor no contesta, reintento en 5 s";
+          pintar();
+        }
+      })
+      .catch(function () {
+        sinRed = true;
+        if (!ultimo) estado = "Sin conexión con el monitor, reintento en 5 s";
+        pintar();
+      })
+      .then(function () { clearTimeout(tope); pidiendo = false; });
+  }
+
+  pedir();
+  setInterval(pedir, 5000);
+  setInterval(function () { if (ultimo) pintar(); }, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) pedir(); });
+})();
+</script>
+</body>
+</html>
+'''
+
+
+@app.route("/mesa")
+def mesa_pagina():
+    """COL80. La pantalla de la mesa (Telegram Mini App). HTML suelto, sin
+    React, como /brecha. No trae ningun dato adentro: todo llega por
+    /api/mesa/datos con la firma de Telegram."""
+    return Response(MESA_HTML.replace("__VERSION__", f"{VERSION} · {VERSION_FECHA}"),
+                    mimetype="text/html", headers={"Cache-Control": "no-store"})
+
+# ── FIN MESA (COL80) ──
 
 
 def _boot():
