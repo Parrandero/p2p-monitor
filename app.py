@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL82"
-VERSION_FECHA = "2026-12-06"
+VERSION       = "COL83"
+VERSION_FECHA = "2026-12-07"
 
 config = {
     "MONEDA":               "USDT",
@@ -3112,6 +3112,7 @@ def ciclo_colector():
                     recalibrar_bandas()
                 except Exception as e:
                     print(f"[BANDAS diario] {e}")
+                purgar_cuenta_hora()   # COL83: 90 dias (cuenta_dia es permanente)
                 _ultima_purga = hoy
             print("[COLECTOR] Consultando Binance BUY...")
             raw_compra = obtener_anuncios("BUY")
@@ -3145,6 +3146,15 @@ def ciclo_colector():
                         guardar_fills(fills)
                 except Exception as e:
                     print(f"[FILLS BN] {e}")
+                # ── COL83: contador de ordenes por cuenta (aparte de fills) ──
+                try:
+                    _cd, _ch = contador_procesar({
+                        "BUY":  _agrupar_items(_items_binance(raw_compra)),
+                        "SELL": _agrupar_items(_items_binance(raw_venta)),
+                    }, now_dt)
+                    contador_guardar(_cd, _ch)
+                except Exception as e:
+                    print(f"[CONTADOR] {e}")
                 estado["detalle_compra"] = build_detalle_memory(raw_compra, "BUY",  now_dt)
                 estado["detalle_venta"]  = build_detalle_memory(raw_venta,  "SELL", now_dt)
                 # ── Registro del asistente (historial de ventanas por hora) ──
@@ -6031,6 +6041,110 @@ function PerfilHoras() {
   );
 }
 
+function ContadorOrdenes() {
+  /* COL83: ordenes por cuenta con el contador de Binance (ver CAMBIOS). */
+  const B = (window.P2P_CONFIG && window.P2P_CONFIG.baseUrl) || "";
+  const [d, setD] = React.useState(null);
+  const [sel, setSel] = React.useState(null);
+  const [serie, setSerie] = React.useState(null);
+  React.useEffect(() => {
+    let stop = false;
+    const cargar = () => fetch(B + "/api/contador?top=30").then(r => r.json())
+      .then(j => { if (!stop) setD(j); }).catch(() => { if (!stop) setD({ ok: false }); });
+    cargar();
+    const t = setInterval(cargar, 120000);
+    return () => { stop = true; clearInterval(t); };
+  }, []);
+  React.useEffect(() => {
+    if (!sel) { setSerie(null); return; }
+    let stop = false;
+    setSerie(null);
+    fetch(B + "/api/contador/cuenta?dias=30&nick=" + encodeURIComponent(sel)).then(r => r.json())
+      .then(j => { if (!stop) setSerie(j.serie || []); }).catch(() => { if (!stop) setSerie([]); });
+    return () => { stop = true; };
+  }, [sel]);
+
+  const fN = (v) => v == null ? "—" : Number(v).toLocaleString("es-CL");
+  if (!d) return <div className="intel-loading">Contando órdenes…</div>;
+  if (!d.ok) return <div className="intel-loading">El contador todavía no tiene datos.</div>;
+  const m = d.mercado || {};
+  const prev = d.dias_previos || [];
+  const prom = prev.length ? Math.round(prev.reduce((s, r) => s + r.ordenes, 0) / prev.length) : null;
+  const horas = m.por_hora || [];
+  const hMax = Math.max(1, ...horas);
+  const top = d.top || [];
+  const tMax = Math.max(1, ...top.map(r => r.ordenes));
+  const sMax = serie && serie.length ? Math.max(1, ...serie.map(r => r.ordenes)) : 1;
+  const lado = (l) => l === "vende" ? "vende" : l === "compra" ? "compra" : "los dos";
+  const kpi = { background: "var(--bg-2)", borderRadius: 10, padding: "10px 14px", flex: 1, minWidth: 130 };
+  const lbl = { fontSize: 11.5, color: "var(--text-3)" };
+  const val = { fontFamily: "var(--mono)", fontSize: 20, fontWeight: 600, color: "var(--text)" };
+
+  return (
+    <section className="chart-card">
+      <div className="card-head">
+        <h3>Contador de órdenes — hoy</h3>
+        <span className="card-sub">órdenes de cada cuenta del top-80 (compra + venta juntas) · se actualiza cada 2 min</span>
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+        <div style={kpi}><div style={lbl}>Mercado hoy</div><div style={val}>{fN(m.ordenes)}</div>
+          <div style={lbl}>{prom != null ? "promedio día completo: " + fN(prom) : ""}</div></div>
+        <div style={kpi}><div style={lbl}>Cuentas con órdenes</div><div style={val}>{fN(m.cuentas_con_ordenes)}</div>
+          <div style={lbl}>de {fN(m.cuentas_vistas)} vistas hoy</div></div>
+        <div style={kpi}><div style={lbl}>Tú</div><div style={val}>{d.yo ? fN(d.yo.ordenes) : "—"}</div>
+          <div style={lbl}>{d.yo ? "puesto " + d.yo.puesto : "sin órdenes vistas hoy"}</div></div>
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 90, marginBottom: 4 }}>
+        {horas.map((v, h) => (
+          <div key={h} title={h + ":00 · " + fN(v) + " órdenes"} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%" }}>
+            <div style={{ height: Math.round(v / hMax * 100) + "%", minHeight: v ? 2 : 0, background: "var(--accent)", borderRadius: "3px 3px 0 0", opacity: 0.85 }} />
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 3, marginBottom: 6 }}>
+        {horas.map((v, h) => <div key={h} style={{ flex: 1, textAlign: "center", fontSize: 9.5, color: "var(--text-3)" }}>{h % 3 === 0 ? h : ""}</div>)}
+      </div>
+      <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 14 }}>Órdenes por hora. Lo de una cuenta que no se veía se suma en la hora en que reaparece.</div>
+      <table className="intel-table" style={{ width: "100%", minWidth: 0, fontSize: 12.5, tableLayout: "fixed" }}>
+        <colgroup><col style={{ width: "46%" }} /><col style={{ width: "18%" }} /><col style={{ width: "18%" }} /><col style={{ width: "18%" }} /></colgroup>
+        <thead><tr><th style={{ textAlign: "left" }}>Cuenta</th><th style={{ textAlign: "right" }}>Órdenes</th><th style={{ textAlign: "left" }}>Lado</th><th style={{ textAlign: "right" }}>Última vez</th></tr></thead>
+        <tbody>
+          {top.map((r) => {
+            const yo = d.yo && r.anunciante === d.yo.anunciante;
+            return (
+              <tr key={r.anunciante} onClick={() => setSel(sel === r.anunciante ? null : r.anunciante)}
+                  style={{ cursor: "pointer", background: yo ? "var(--bg-2)" : (sel === r.anunciante ? "var(--bg-3)" : "transparent") }}>
+                <td style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.anunciante}{yo ? " (tú)" : ""}
+                  <div style={{ height: 4, borderRadius: 2, background: "var(--accent)", opacity: 0.5, width: Math.round(r.ordenes / tMax * 100) + "%", marginTop: 3 }} /></td>
+                <td className="tnum" style={{ textAlign: "right" }}>{fN(r.ordenes)}</td>
+                <td>{lado(r.lados)}</td>
+                <td className="tnum" style={{ textAlign: "right", color: "var(--text-3)" }}>{(r.ultima || "").slice(11, 16)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {d.yo && d.yo.puesto > top.length && (
+        <div style={{ fontSize: 12, color: "var(--text-2)", marginTop: 6 }}>Tú: {fN(d.yo.ordenes)} órdenes, puesto {d.yo.puesto}.</div>
+      )}
+      {sel && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 12.5, color: "var(--text-2)", marginBottom: 6 }}>{sel} · órdenes por día, últimos 30 días</div>
+          {!serie ? <div className="intel-loading">Cargando…</div> : (
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 70 }}>
+              {serie.map((r) => (
+                <div key={r.dia} title={r.dia + " · " + fN(r.ordenes)} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", height: "100%" }}>
+                  <div style={{ height: Math.round(r.ordenes / sMax * 100) + "%", minHeight: r.ordenes ? 2 : 0, background: "var(--accent)", borderRadius: "2px 2px 0 0" }} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function VolumenMercado() {
   const B = (window.P2P_CONFIG && window.P2P_CONFIG.baseUrl) || "";
   const [dias, setDias] = React.useState(30);
@@ -6944,7 +7058,7 @@ function Inteligencia() {
     ["CUÁNDO",        [["perfilhoras","🕐 Perfil por hora"]]],
     ["DÓNDE Y CÓMO",  [["curva","📍 Dónde pararme"],["minimos","📏 Mi mínimo"],["cruzar","⚖️ Cruzar o esperar"],["preciofill","💡 Precio vs Fill"],["profundidad","📊 Profundidad"]]],
     ["CONTRA QUIÉN",  [["basecomp","🗂️ Base de competidores"],["ficha","🔍 Ficha del competidor"],["farmers","🌾 Farmers"],["doble","🏷️ Doble precio"]]],
-    ["CUÁNTO",        [["volumen","📊 Volumen de mercado"]]],
+    ["CUÁNTO",        [["contador","🔢 Contador de órdenes"],["volumen","📊 Volumen de mercado"]]],
     ["CÓMO ME FUE",   [["pnl","💰 P&L por ciclo"]]],
   ];
 
@@ -6968,6 +7082,7 @@ function Inteligencia() {
       {seccion==="cruzar" && <div id="ciclo-recompra"><CicloRecompra /><CruzarOEsperar /></div>}
       {seccion==="ficha" && <FichaAnunciante inicial={fichaSel} />}
       {seccion==="perfilhoras" && <PerfilHoras />}
+      {seccion==="contador" && <ContadorOrdenes />}
       {seccion==="volumen" && <VolumenMercado />}
       {seccion==="pnl" && <PnlCiclos />}
       {seccion==="basecomp" && <BaseCompetidores onElegir={(n) => { setFichaSel(n); setSeccion("ficha"); }} />}
@@ -18144,9 +18259,285 @@ def mesa_pagina():
 # ── FIN MESA (COL80) ──
 
 
+# ══════════════════════════════════════════════════════════════
+#  CONTADOR POR CUENTA (COL83)
+# ══════════════════════════════════════════════════════════════
+# Ordenes por cuenta y por dia, para TODO el top-80 de Binance.
+#
+# 'completadas' (monthOrderCount) es de la CUENTA y es de 30 dias, pero NO se
+# mueve de a poco: entre un corte y otro solo SUBE, y baja de golpe una vez al
+# dia (00:00 UTC = 21:00 de Chile en verano), cuando salen las de hace 30 dias.
+# Entonces lo que subio entre dos apariciones de la cuenta dentro del MISMO dia
+# UTC son ordenes nuevas, aunque la cuenta haya salido del top-80 en el medio.
+# FillTracker re-basea si no la ve mas de 10 min y pierde ese tramo.
+#
+# Medido el 6/7-dic sobre UACapital, 106 dias con libro completo: este metodo
+# da 96-98% de sus ordenes reales todos los meses (error diario ~3%); el de
+# fills_estimados da 85-91% (~11%). Para las demas cuentas no hay verdad
+# contra que medir: es el mismo contador.
+#
+# Limites: total de la CUENTA (no separa compra de venta en duales); solo
+# cuentas que aparecen; lo que pasa mientras no se ve cae en la hora en que
+# reaparece. NO toca fills_estimados ni nada de lo que leen los bots.
+from datetime import timezone
+
+CONTADOR_EXCHANGE = "binance"
+CONTADOR_SALTO_MAX = 2000        # mas que esto de una vez = dato raro, no se suma
+_contador = {}                   # nick -> estado del dia
+_contador_lock = threading.Lock()
+_contador_tablas_ok = False
+
+
+def _contador_init_tablas():
+    global _contador_tablas_ok
+    if _contador_tablas_ok:
+        return True
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS cuenta_dia (
+                        dia DATE NOT NULL,
+                        exchange TEXT NOT NULL,
+                        anunciante TEXT NOT NULL,
+                        ordenes INTEGER NOT NULL DEFAULT 0,
+                        apariciones INTEGER NOT NULL DEFAULT 0,
+                        primera TIMESTAMP,
+                        ultima TIMESTAMP,
+                        ultimo_comp INTEGER,
+                        lados TEXT,
+                        PRIMARY KEY (dia, exchange, anunciante)
+                    )
+                """)
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS cuenta_hora (
+                        dia DATE NOT NULL,
+                        hora SMALLINT NOT NULL,
+                        exchange TEXT NOT NULL,
+                        anunciante TEXT NOT NULL,
+                        ordenes INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (dia, hora, exchange, anunciante)
+                    )
+                """)
+            conn.commit()
+        _contador_tablas_ok = True
+    except Exception as e:
+        print(f"[CONTADOR tablas] {e}")
+    return _contador_tablas_ok
+
+
+def _contador_dia_utc(dt_chile):
+    """Dia UTC de una hora de Chile sin zona (el corte del contador es a las 00:00 UTC)."""
+    return dt_chile.replace(tzinfo=SANTIAGO_TZ).astimezone(timezone.utc).date()
+
+
+def _contador_paso(st, comp, ts, hoy):
+    """Avanza el estado de UNA cuenta con una aparicion nueva. Puro (sin base):
+    devuelve las ordenes nuevas que suma este paso.
+    st: {"dia", "ordenes", "apariciones", "primera", "ultima", "ultimo_comp", "lados", "horas"}
+    ts: hora de Chile sin zona. hoy: date de Chile de ts."""
+    nuevas = 0
+    if st.get("ultima") is not None and st.get("ultimo_comp") is not None:
+        d = comp - st["ultimo_comp"]
+        mismo_corte = _contador_dia_utc(st["ultima"]) == _contador_dia_utc(ts)
+        if mismo_corte and 0 < d <= CONTADOR_SALTO_MAX:
+            nuevas = d
+    if st.get("dia") != hoy:
+        # dia nuevo (Chile): lo que subio desde la ultima vez que la vimos ayer,
+        # si no paso por el corte de las 21:00, se cuenta HOY (cuando reaparece)
+        st.update({"dia": hoy, "ordenes": 0, "apariciones": 0, "primera": ts, "lados": set(), "horas": {}})
+    st["ordenes"] += nuevas
+    st["apariciones"] += 1
+    st["ultima"] = ts
+    st["ultimo_comp"] = comp
+    if nuevas:
+        st["horas"][ts.hour] = st["horas"].get(ts.hour, 0) + nuevas
+    return nuevas
+
+
+def contador_procesar(items_por_lado, now_dt):
+    """Un ciclo del colector. items_por_lado = {'BUY': [...], 'SELL': [...]}
+    ya agrupados por anunciante (_agrupar_items). Devuelve las filas a guardar."""
+    ts = now_dt.replace(tzinfo=None, microsecond=0)
+    hoy = ts.date()
+    vistos = {}
+    for tipo, items in (items_por_lado or {}).items():
+        for it in items or []:
+            n = it.get("anunciante") or ""
+            try:
+                c = int(it.get("completadas") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not n or c <= 0:
+                continue
+            v = vistos.setdefault(n, {"comp": 0, "lados": set()})
+            v["comp"] = max(v["comp"], c)
+            v["lados"].add("vende" if tipo == "BUY" else "compra")
+    dia_rows, hora_rows = [], []
+    with _contador_lock:
+        for n, v in vistos.items():
+            st = _contador.setdefault(n, {})
+            nuevas = _contador_paso(st, v["comp"], ts, hoy)
+            st["lados"] |= v["lados"]
+            dia_rows.append((st["dia"], CONTADOR_EXCHANGE, n, st["ordenes"], st["apariciones"], st["primera"],
+                             st["ultima"], st["ultimo_comp"], "+".join(sorted(st["lados"]))))
+            if nuevas:
+                hora_rows.append((st["dia"], ts.hour, CONTADOR_EXCHANGE, n, nuevas))
+    return dia_rows, hora_rows
+
+
+def contador_guardar(dia_rows, hora_rows):
+    if not dia_rows or not _contador_init_tablas():
+        return
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO cuenta_dia (dia, exchange, anunciante, ordenes, apariciones, primera, ultima, ultimo_comp, lados)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (dia, exchange, anunciante) DO UPDATE SET
+                    ordenes = EXCLUDED.ordenes, apariciones = EXCLUDED.apariciones,
+                    ultima = EXCLUDED.ultima, ultimo_comp = EXCLUDED.ultimo_comp, lados = EXCLUDED.lados
+            """, dia_rows)
+            if hora_rows:
+                cur.executemany("""
+                    INSERT INTO cuenta_hora (dia, hora, exchange, anunciante, ordenes)
+                    VALUES (%s,%s,%s,%s,%s)
+                    ON CONFLICT (dia, hora, exchange, anunciante) DO UPDATE SET
+                        ordenes = cuenta_hora.ordenes + EXCLUDED.ordenes
+                """, hora_rows)
+        conn.commit()
+
+
+def contador_cargar():
+    """Al arrancar: retoma lo de hoy y lo ultimo visto de ayer, para que un
+    reinicio no pierda lo que subio el contador mientras el monitor estaba caido."""
+    if not _contador_init_tablas():
+        return 0
+    try:
+        hoy = datetime.now(SANTIAGO_TZ).date()
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""SELECT DISTINCT ON (anunciante) dia, anunciante, ordenes, apariciones,
+                                      primera, ultima, ultimo_comp, lados
+                               FROM cuenta_dia WHERE exchange = %s AND dia >= %s
+                               ORDER BY anunciante, dia DESC""", (CONTADOR_EXCHANGE, hoy - timedelta(days=1)))
+                filas = cur.fetchall()
+                cur.execute("SELECT hora, anunciante, ordenes FROM cuenta_hora WHERE dia = %s AND exchange = %s",
+                            (hoy, CONTADOR_EXCHANGE))
+                horas = cur.fetchall()
+            conn.commit()
+        with _contador_lock:
+            for f in filas:
+                st = {"dia": f["dia"], "ordenes": f["ordenes"], "apariciones": f["apariciones"],
+                      "primera": f["primera"], "ultima": f["ultima"], "ultimo_comp": f["ultimo_comp"],
+                      "lados": set((f["lados"] or "").split("+")) - {""}, "horas": {}}
+                _contador[f["anunciante"]] = st
+            for h in horas:
+                st = _contador.get(h["anunciante"])
+                if st and st["dia"] == hoy:
+                    st["horas"][int(h["hora"])] = int(h["ordenes"])
+        return len(filas)
+    except Exception as e:
+        print(f"[CONTADOR cargar] {e}")
+        return 0
+
+
+def purgar_cuenta_hora(dias=90):
+    """cuenta_hora crece ~7.000 filas/dia: se guarda 90 dias. cuenta_dia es permanente."""
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM cuenta_hora WHERE dia < CURRENT_DATE - %s", (dias,))
+            conn.commit()
+    except Exception as e:
+        print(f"[CONTADOR purga] {e}")
+
+
+@app.route("/api/contador")
+def api_contador():
+    """Ordenes del dia por cuenta (metodo del contador, COL83).
+    ?dia=AAAA-MM-DD (hoy por defecto) &top=20 -> mercado, por hora, top y vos."""
+    try:
+        dia = datetime.strptime(request.args.get("dia") or "", "%Y-%m-%d").date()
+    except ValueError:
+        dia = datetime.now(SANTIAGO_TZ).date()
+    try:
+        top = max(1, min(200, int(request.args.get("top", 20))))
+    except (TypeError, ValueError):
+        top = 20
+    if not _contador_init_tablas():
+        return jsonify({"ok": False, "error": "sin tablas"}), 500
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""SELECT anunciante, ordenes, apariciones, primera, ultima, lados
+                               FROM cuenta_dia WHERE dia = %s AND exchange = %s
+                               ORDER BY ordenes DESC, anunciante""", (dia, CONTADOR_EXCHANGE))
+                cuentas = cur.fetchall()
+                cur.execute("""SELECT hora, SUM(ordenes) AS o FROM cuenta_hora
+                               WHERE dia = %s AND exchange = %s GROUP BY hora""", (dia, CONTADOR_EXCHANGE))
+                horas = {int(r["hora"]): int(r["o"]) for r in cur.fetchall()}
+                cur.execute("""SELECT dia, SUM(ordenes) AS o, COUNT(*) FILTER (WHERE ordenes > 0) AS c
+                               FROM cuenta_dia WHERE exchange = %s AND dia >= %s AND dia < %s
+                               GROUP BY dia ORDER BY dia""", (CONTADOR_EXCHANGE, dia - timedelta(days=7), dia))
+                previos = cur.fetchall()
+            conn.commit()
+    except Exception as e:
+        print(f"[CONTADOR GET] {e}")
+        return jsonify({"ok": False, "error": str(e)[:200]}), 500
+    with config_lock:
+        mi = str(config.get("MI_NICKNAME") or "").strip().lower()
+    f_ts = lambda d: d.strftime("%Y-%m-%d %H:%M:%S") if d else None  # noqa: E731
+    con = [c for c in cuentas if c["ordenes"] > 0]
+    yo = next(((i + 1, c) for i, c in enumerate(con) if c["anunciante"].strip().lower() == mi), None)
+    return jsonify({
+        "ok": True, "dia": dia.isoformat(),
+        "mercado": {"ordenes": sum(c["ordenes"] for c in cuentas), "cuentas_con_ordenes": len(con),
+                    "cuentas_vistas": len(cuentas), "por_hora": [horas.get(h, 0) for h in range(24)]},
+        "dias_previos": [{"dia": r["dia"].isoformat(), "ordenes": int(r["o"] or 0), "cuentas": int(r["c"] or 0)}
+                         for r in previos],
+        "top": [{"anunciante": c["anunciante"], "ordenes": c["ordenes"], "lados": c["lados"],
+                 "apariciones": c["apariciones"], "ultima": f_ts(c["ultima"])} for c in con[:top]],
+        "yo": ({"anunciante": yo[1]["anunciante"], "ordenes": yo[1]["ordenes"], "puesto": yo[0]} if yo else None),
+        "nota": "Ordenes por cuenta (compra + venta juntas). Lo que pasa mientras una cuenta no esta "
+                "en el top-80 se suma cuando reaparece.",
+    })
+
+
+@app.route("/api/contador/cuenta")
+def api_contador_cuenta():
+    """Serie diaria de UNA cuenta: ?nick=X&dias=30."""
+    nick = (request.args.get("nick") or "").strip()
+    try:
+        dias = max(1, min(365, int(request.args.get("dias", 30))))
+    except (TypeError, ValueError):
+        dias = 30
+    if not nick or not _contador_init_tablas():
+        return jsonify({"ok": False, "error": "falta nick"}), 400
+    desde = datetime.now(SANTIAGO_TZ).date() - timedelta(days=dias)
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""SELECT dia, ordenes, apariciones, lados FROM cuenta_dia
+                               WHERE exchange = %s AND anunciante = %s AND dia >= %s ORDER BY dia""",
+                            (CONTADOR_EXCHANGE, nick, desde))
+                filas = cur.fetchall()
+            conn.commit()
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]}), 500
+    return jsonify({"ok": True, "nick": nick, "serie": [
+        {"dia": f["dia"].isoformat(), "ordenes": f["ordenes"], "apariciones": f["apariciones"], "lados": f["lados"]}
+        for f in filas]})
+# ── FIN CONTADOR POR CUENTA (COL83) ──
+
+
 def _boot():
     init_pool()
     init_db()
+    try:
+        contador_cargar()   # COL83: retoma el contador de hoy
+    except Exception as e:
+        print(f"[CONTADOR boot] {e}")
     _skipo_init_tablas()   # COL78: aparte y con su propio try (si falla, el monitor arranca igual)
     cargar_config_db()   # restaura el preset/config guardado (sobrevive reinicios)
     try:
