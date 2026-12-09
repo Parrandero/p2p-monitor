@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL83"
-VERSION_FECHA = "2026-12-07"
+VERSION       = "COL84"
+VERSION_FECHA = "2026-12-09"
 
 config = {
     "MONEDA":               "USDT",
@@ -3187,7 +3187,7 @@ DASHBOARD = """<!DOCTYPE html>
 <title>P2P Monitor — Unión Austral Capital</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
 <style>
 /* ============================================================
    Unión Austral · P2P Monitor — sistema visual
@@ -3722,6 +3722,154 @@ body {
 .backup-last { font-size:12px; color:var(--text-3); }
 .backup-help { font-size:12px; color:var(--text-2); line-height:1.65; margin-top:20px; padding:14px 16px; border-radius:10px; background:var(--bg-2); border:1px solid var(--line-soft); }
 .backup-help code { font-family:var(--mono); background:var(--bg-3); padding:1px 6px; border-radius:5px; font-size:11.5px; color:var(--text); }
+
+/* ============================================================
+   COL84 — /beta: grises y colores de Binance + Archivo. Solo aplica con
+   html[data-beta="1"] (lo pone el App en /beta). La ruta / no cambia.
+   ============================================================ */
+html[data-beta="1"] {
+  --bg: #181a20; --bg-1: #1e2329; --bg-2: #2b3139; --bg-3: #2b3139;
+  --line: #2b3139; --line-soft: #252a31;
+  --text: #eaecef; --text-2: #b7bdc6; --text-3: #848e9c;
+  --buy: #0ecb81; --sell: #f6465d;
+  --font: "Archivo", system-ui, sans-serif; --mono: "Archivo", system-ui, sans-serif;
+  --tr2-venta: #f6465d; --tr2-compra: #0ecb81;
+}
+html[data-beta="1"] body { font-variant-numeric: tabular-nums; }
+.tr2 { color: var(--text); font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.tr2 h3 { margin: 0; font-size: 18px; font-weight: 650; font-stretch: 90%; }
+.tr2-tenue { color: var(--text-3); font-size: 13.5px; }
+.tr2-fuerte { color: var(--text); font-weight: 650; }
+.tr2-etq { font-size: 11.5px; border: 1px solid var(--text-3); border-radius: 4px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
+.tr2 button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+.tr2-pizarra { margin: 4px 0 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg-1); }
+.tr2-cargando { padding: 28px; color: var(--text-3); }
+.tr2-lados { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.tr2-lado { padding: 20px 24px 8px; }
+.tr2-lado + .tr2-lado { border-left: 1px solid var(--line); }
+.tr2-lado > header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.tr2-lado > header b { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 4px; color: #fff; }
+.tr2-lado.vendo > header b { background: var(--tr2-venta); }
+.tr2-lado.compro > header b { background: var(--tr2-compra); color: #0b0e11; }
+.tr2-lado > header span { color: var(--text-3); font-size: 13px; }
+.tr2-stock { margin: 6px 0 4px; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; line-height: 1.4;
+  background: color-mix(in oklab, var(--tr2-venta) 13%, transparent); }
+.tr2-stock b { font-weight: 650; }
+.tr2-vacio { padding: 18px 0; color: var(--text-3); font-size: 14px; }
+.tr2-anuncio { display: grid; grid-template-columns: auto 1fr; gap: 2px 18px; padding: 14px 0; align-items: end; }
+.tr2-anuncio + .tr2-anuncio { border-top: 1px dashed var(--line); }
+.tr2-precio { font-stretch: 72%; font-weight: 680; font-size: clamp(40px, 5.6vw, 70px); line-height: .95; letter-spacing: -.02em; grid-row: span 2; }
+.tr2-lado.vendo .tr2-precio { color: var(--tr2-venta); }
+.tr2-lado.compro .tr2-precio { color: var(--tr2-compra); }
+.tr2-anuncio.chico .tr2-precio { font-size: clamp(30px, 3.8vw, 46px); }
+.tr2-dig { display: inline-block; }
+.tr2-puesto { font-size: 13.5px; color: var(--text-3); line-height: 1.3; }
+.tr2-puesto b { font-size: 22px; font-stretch: 80%; font-weight: 700; color: var(--text); margin-right: 4px; }
+.tr2-para1 { font-size: 13.5px; line-height: 1.35; }
+.tr2-para1 b { font-weight: 650; }
+.tr2-quedan { grid-column: 1 / -1; font-size: 12.5px; color: var(--text-3); margin-top: 6px; }
+.tr2-pie { display: flex; gap: 6px 14px; align-items: baseline; justify-content: center; flex-wrap: wrap;
+  border-top: 1px solid var(--line); padding: 12px 20px; font-size: 13.5px; color: var(--text-3); }
+.tr2-pie b { font-stretch: 76%; font-size: 26px; font-weight: 700; color: var(--text); }
+.tr2-fuente { flex-basis: 100%; text-align: center; font-size: 12px; }
+
+.tr2-ahora { margin: 30px 0 0; }
+.tr2-ahora > header, .tr2-bloque > header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+.tr2-aviso { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: var(--bg-1); font-size: 15px; line-height: 1.4; }
+.tr2-aviso .ico { font-size: 26px; line-height: 1; }
+.tr2-aviso b { font-weight: 650; }
+.tr2-aviso small { display: block; color: var(--text-3); font-size: 13px; margin-top: 2px; }
+.tr2-ahora-grid { display: grid; grid-template-columns: 1.5fr 1fr; margin-top: 16px; border-top: 1px solid var(--line); }
+.tr2-ahora-grid > div { padding: 16px 22px 18px 0; }
+.tr2-ahora-grid > div + div { padding: 16px 0 18px 22px; border-left: 1px solid var(--line); }
+.tr2-grafico { display: flex; gap: 3px; align-items: flex-end; height: 110px; margin: 10px 0 4px; }
+.tr2-grafico .h { flex: 1; position: relative; height: 100%; display: flex; align-items: flex-end; }
+.tr2-grafico .h i { display: block; width: 100%; background: var(--text-3); border-radius: 2px 2px 0 0; }
+.tr2-grafico .h.lista i { background: var(--text); }
+.tr2-grafico .h.en-curso i { background: repeating-linear-gradient(-45deg, var(--text) 0 3px, transparent 3px 6px); }
+.tr2-grafico .h u { position: absolute; left: -1px; right: -1px; border-top: 2px solid var(--text-3); text-decoration: none; }
+.tr2-eje { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-3); }
+.tr2-ley { display: flex; gap: 16px; font-size: 12.5px; color: var(--text-3); margin-top: 8px; flex-wrap: wrap; }
+.tr2-ley i { display: inline-block; width: 14px; height: 9px; background: var(--text); margin-right: 6px; border-radius: 2px; }
+.tr2-ley u { display: inline-block; width: 14px; border-top: 2px solid var(--text-3); margin-right: 6px; vertical-align: 3px; }
+.tr2-datos { display: grid; grid-template-columns: 1fr auto; gap: 9px 12px; font-size: 14px; margin: 6px 0 0; }
+.tr2-datos dt { color: var(--text-3); }
+.tr2-datos dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+.tr2-datos dd small { font-weight: 400; color: var(--text-3); margin-left: 6px; }
+.tr2-senal { margin-top: 14px; font-size: 13.5px; line-height: 1.4; padding-top: 12px; border-top: 1px solid var(--line); }
+
+.tr2-dos { display: grid; grid-template-columns: 1fr 1fr; margin: 30px 0 0; border-top: 1px solid var(--line); }
+.tr2-dos > div { padding: 18px 24px 22px 0; }
+.tr2-dos > div + div { padding: 18px 0 22px 24px; border-left: 1px solid var(--line); }
+.tr2-dos h3 { margin-bottom: 10px; }
+.tr2-grande { font-stretch: 76%; font-weight: 680; font-size: 38px; line-height: 1.05; }
+.tr2-reparto { display: flex; justify-content: space-between; font-size: 13px; margin-top: 16px; }
+.tr2-barra { height: 12px; border-radius: 6px; overflow: hidden; display: flex; margin: 6px 0 4px; background: var(--bg-2); }
+.tr2-barra i { background: var(--text); }
+.tr2-saldos { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-top: 14px; font-size: 14px; }
+.tr2-saldos dt { color: var(--text-3); }
+.tr2-saldos dd { margin: 0; text-align: right; font-weight: 600; }
+.tr2-horas { display: flex; gap: 6px; align-items: flex-end; height: 86px; margin: 6px 0 4px; }
+.tr2-horas div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--text-3); }
+.tr2-horas i { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: var(--bg-2); }
+.tr2-horas .ya i { background: var(--text); }
+.tr2-horas .ya { color: var(--text); }
+.tr2-gap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; font-size: 13px; line-height: 1.25; }
+.tr2-gap b { font-size: 22px; font-stretch: 78%; font-weight: 700; display: block; white-space: nowrap; margin-bottom: 2px; }
+
+.tr2-bloque { margin: 34px 0 0; }
+.tr2-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.tr2-seg button { border: 0; background: none; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13.5px; cursor: pointer; color: var(--text-3); }
+.tr2-seg button[aria-pressed="true"] { color: #fff; font-weight: 600; }
+.tr2-seg button.v[aria-pressed="true"] { background: var(--tr2-venta); }
+.tr2-seg button.c[aria-pressed="true"] { background: var(--tr2-compra); color: #0b0e11; }
+.tr2-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tr2-tabla th { font-weight: 500; color: var(--text-3); font-size: 12.5px; text-align: left; padding: 0 10px 8px; }
+.tr2-tabla td { padding: 10px; border-top: 1px solid var(--line); }
+.tr2-tabla .n { text-align: right; }
+.tr2-tabla tr.mio td { background: var(--bg-1); }
+.tr2-tabla tr.mio td:first-child { box-shadow: inset 3px 0 0 var(--text); }
+.tr2-libro { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+.tr2-libro h4 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.tr2-libro .vend h4, .tr2-libro .vend td.p { color: var(--tr2-venta); }
+.tr2-libro .comp h4, .tr2-libro .comp td.p { color: var(--tr2-compra); }
+.tr2-libro .tr2-tabla td { padding: 7px 6px; font-size: 13.5px; }
+.tr2-libro td.p { font-weight: 650; }
+
+.tr2-mas { margin: 30px 0 20px; border-top: 1px solid var(--line); }
+.tr2-mas > details { border-bottom: 1px solid var(--line); }
+.tr2-mas > details > summary { padding: 16px 2px; cursor: pointer; font-size: 15.5px; font-weight: 600; list-style: none; display: flex; gap: 12px; align-items: baseline; }
+.tr2-mas > details > summary::-webkit-details-marker { display: none; }
+.tr2-mas > details > summary::before { content: "+"; width: 14px; color: var(--text-3); font-weight: 400; }
+.tr2-mas > details[open] > summary::before { content: "–"; }
+.tr2-mas > details > summary span { font-weight: 400; color: var(--text-3); font-size: 13.5px; }
+.tr2-mas > details > .cuerpo { padding: 0 0 18px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tr2-precio .tr2-dig { animation: tr2voltea .55s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i) * 45ms); }
+  @keyframes tr2voltea { from { transform: translateY(-.35em) rotateX(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+
+@media (max-width: 760px) {
+  .tr2-lado { padding: 14px 12px 4px; }
+  .tr2-lado > header { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .tr2-anuncio { grid-template-columns: 1fr; gap: 4px; }
+  .tr2-precio { grid-row: auto; font-size: clamp(30px, 10vw, 40px); }
+  .tr2-anuncio.chico .tr2-precio { font-size: 26px; }
+  .tr2-puesto b { font-size: 18px; }
+  .tr2-para1, .tr2-puesto { font-size: 12.5px; }
+  .tr2-stock { font-size: 12.5px; padding: 8px 9px; }
+  .tr2-ahora-grid, .tr2-dos { grid-template-columns: 1fr; }
+  .tr2-ahora-grid > div, .tr2-ahora-grid > div + div, .tr2-dos > div, .tr2-dos > div + div { padding: 16px 0; border-left: 0; }
+  .tr2-ahora-grid > div + div, .tr2-dos > div + div { border-top: 1px solid var(--line); }
+  .tr2-libro { gap: 0 10px; }
+  .tr2-libro .tr2-tabla td { padding: 6px 3px; font-size: 12px; }
+  .tr2-libro .s, .tr2-sin-cel { display: none; }
+  .tr2-tabla td, .tr2-tabla th { padding-left: 6px; padding-right: 6px; }
+  .tr2-mas > details > summary { flex-wrap: wrap; row-gap: 2px; }
+  .tr2-mas > details > summary span { flex-basis: 100%; padding-left: 26px; }
+}
 
 </style>
 </head>
@@ -9929,7 +10077,220 @@ function CalculadoraCruzar() {
   );
 }
 
-window.P2PViews = { CarreraMerchant, PreciosCompactos, EstrategiaRapida, MacroBar, TiempoReal, Historico, Heatmap, PrecioChart, Inteligencia, Backup, RotacionCalc, CrossView, Muros, SystemBar, VolumenBar, VelocidadMercado, AsistenteOperativo, EstrategiaPanel, MiCampania, PlanHoy, InventarioCard, ChipBalance, CalculadoraCruzar, RutinasPanel };
+/* ============================================================
+   COL84 — TIEMPO REAL NUEVO (solo en /beta). Pedido de Sebastian, 9-dic.
+   Arriba la pizarra con TODOS tus anuncios (colores de Binance: vendo rojo,
+   compro verde), despues el mercado ahora (ritmo contra lo normal + dolar),
+   caja y hora, tramos y libro. Lo viejo queda plegado al final.
+   ============================================================ */
+const trB = () => (window.P2P_CONFIG && window.P2P_CONFIG.baseUrl) || "";
+const trN = (v, d) => v == null || isNaN(v) ? "—" :
+  Number(v).toLocaleString("es-CL", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+
+function useTrPoll(ruta, ms) {
+  const [d, setD] = React.useState(null);
+  React.useEffect(() => {
+    let stop = false;
+    const cargar = () => fetch(trB() + ruta).then(r => r.json())
+      .then(j => { if (!stop) setD(j); }).catch(() => { if (!stop) setD(x => x || { ok: false, error: "sin conexión" }); });
+    cargar();
+    const t = setInterval(cargar, ms);
+    return () => { stop = true; clearInterval(t); };
+  }, [ruta]);
+  return d;
+}
+
+function TrCifras({ valor, dec }) {
+  /* las cifras se dan vuelta una vez cuando el precio cambia (key = valor) */
+  const txt = trN(valor, dec == null ? 2 : dec);
+  return <span className="tr2-cifras" key={txt} aria-label={txt}>
+    {txt.split("").map((c, i) => <span key={i} className="tr2-dig" style={{ "--i": i }}>{c}</span>)}
+  </span>;
+}
+
+function TrAnuncio({ a, vendo, chico }) {
+  return (
+    <div className={"tr2-anuncio" + (chico ? " chico" : "")}>
+      <div className="tr2-precio"><TrCifras valor={a.precio} /></div>
+      <div className="tr2-puesto">
+        {a.puesto != null ? <b>{a.puesto}º</b> : <b>—</b>}
+        {a.n != null ? "de " + a.n + " en " + (a.etiqueta || "tu tramo") : "sin tramo (falta el mínimo)"}
+        {a.empate && <span className="tr2-etq">empatado</span>}
+      </div>
+      <div className="tr2-para1">
+        {a.para_pasar != null && a.lider && <>
+          <span className="tr2-tenue">1º {a.lider.anunciante} {trN(a.lider.precio, 2)}</span><br />
+          Para pasarlo: <b>{trN(a.para_pasar, 2)}</b>{a.pasar_bajo_costo && <span className="tr2-fuerte"> · queda bajo tu costo</span>}</>}
+        {a.para_pasar == null && a.segundo && <>
+          <span className="tr2-tenue">Vas 1º. Atrás: {a.segundo.anunciante} {trN(a.segundo.precio, 2)}</span></>}
+        {a.para_pasar == null && !a.segundo && a.puesto === 1 && <span className="tr2-tenue">Vas 1º, solo en tu tramo</span>}
+      </div>
+      <div className="tr2-quedan">
+        Quedan {trN(a.disponible_usdt)} USDT en este anuncio
+        {a.posicion_libro == null && " · fuera del top-80 del libro"}
+        {a.precio_del_libro && " · precio del libro (repreciaste hace poco)"}
+        {vendo && a.deja_pct != null && <span className={a.deja_pct >= 0 ? "" : "tr2-fuerte"}>
+          {" · "}{a.deja_pct >= 0 ? "deja +" + trN(a.deja_pct, 2) + " % sobre el costo" : "queda " + trN(a.deja_pct, 2) + " % bajo el costo"}</span>}
+      </div>
+    </div>
+  );
+}
+
+function PizarraTR() {
+  const d = useTrPoll("/api/pizarra", 20000);
+  if (!d) return <section className="tr2-pizarra tr2-cargando">Buscando tus anuncios…</section>;
+  if (d.ok === false) return <section className="tr2-pizarra tr2-cargando">No se pudo leer la pizarra ({d.error}). Se reintenta sola.</section>;
+  const v = d.vendo || [], c = d.compro || [], s = d.stock;
+  const lado = (lista, vendo) => (
+    <div className={"tr2-lado " + (vendo ? "vendo" : "compro")}>
+      <header><b>{vendo ? "Vendo USDT" : "Compro USDT"}</b>
+        <span>{lista.length === 0 ? "sin anuncios a la vista" : lista.length + (lista.length === 1 ? " anuncio" : " anuncios")}</span></header>
+      {vendo && s && <div className="tr2-stock">Tu stock: <b>{trN(s.usdt, 2)} USDT</b>, te costaron <b>{trN(s.costo_promedio_clp, 2)}</b> en promedio.<br />
+        Vendiendo sobre <b>{trN(s.vender_sobre, 2)}</b> ganás.</div>}
+      {lista.length === 0 && <div className="tr2-vacio">{d.fuente === "bot" ? "El bot no informa anuncios en línea de este lado." :
+        "No aparecés en el top-80 de este lado. Si tenés anuncio, está más atrás."}</div>}
+      {lista.map((a, i) => <TrAnuncio key={i + "-" + a.precio} a={a} vendo={vendo} chico={i > 0} />)}
+    </div>
+  );
+  return (
+    <section className="tr2-pizarra" aria-label="Tus anuncios">
+      <div className="tr2-lados">{lado(v, true)}{lado(c, false)}</div>
+      <div className="tr2-pie">
+        {d.brecha ? <><span>Entre tu venta más barata y tu compra más alta</span><b>{trN(d.brecha.pesos, 2)}</b>
+          <span>pesos por USDT, {trN(d.brecha.pct, 2)} % antes de comisión</span></> : <span>Falta un lado para calcular la brecha.</span>}
+        <span className="tr2-fuente">{d.fuente === "bot" ? "anuncios del bot, hace " + trN(d.bot_edad_min, 0) + " min" :
+          "anuncios leídos del libro" + (d.bot_edad_min != null ? " (el bot no manda hace " + trN(d.bot_edad_min, 0) + " min)" : "")}</span>
+      </div>
+    </section>
+  );
+}
+
+function MercadoAhoraTR({ snap }) {
+  const r = useTrPoll("/api/ritmo", 60000);
+  const m = useTrPoll("/api/macro", 300000);
+  const ph = (r && r.por_hora) || [], nm = (r && r.normal) || [];
+  const mx = Math.max(1, ...ph, ...nm);
+  const h = r ? r.hora : -1;
+  const des = m && m.desfase;
+  return (
+    <section className="tr2-ahora">
+      <header><h3>El mercado ahora</h3>{r && r.ok && <span className="tr2-tenue">{trN(r.ordenes_hoy)} órdenes hoy desde las 0 h</span>}</header>
+      {r && r.ok ? <div className={"tr2-aviso " + r.estado}>
+        <span className="ico">{r.icono}</span>
+        <div><b>{r.titulo}</b>{r.ratio != null && <> para un {r.dia_semana}: en la última hora van {trN(r.hoy_60min)} órdenes, lo normal son {trN(r.normal_60min)} ({r.pct > 0 ? "+" : ""}{r.pct} %).</>}
+          {r.nota && <small>{r.nota}</small>}</div>
+      </div> : <div className="tr2-aviso"><span className="ico">⏳</span><div>{r ? "El contador todavía no tiene datos de hoy." : "Midiendo el ritmo…"}</div></div>}
+      <div className="tr2-ahora-grid">
+        <div>
+          <div className="tr2-tenue">Órdenes por hora</div>
+          <div className="tr2-grafico" role="img" aria-label="órdenes por hora, hoy contra lo normal">
+            {ph.map((v, i) => <div key={i} className={"h" + (i === h ? " en-curso" : i === h - 1 ? " lista" : "")}
+              title={i + " h: " + trN(v) + " (normal " + trN(nm[i]) + ")"}>
+              {i <= h && <i style={{ height: (v / mx * 100) + "%" }} />}
+              <u style={{ bottom: (nm[i] / mx * 100) + "%" }} /></div>)}
+          </div>
+          <div className="tr2-eje"><span>0 h</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+          <div className="tr2-ley"><span><i />hoy</span><span><u />lo normal un {r ? r.dia_semana : "día así"}</span><span>rayada: hora en curso</span></div>
+        </div>
+        <div>
+          <dl className="tr2-datos">
+            <dt>Dólar formal</dt><dd>{m && m.disponible ? trN(m.usdclp_forex, 2) : "—"}
+              {m && m.usdclp_forex_var_pct != null && <small>{m.usdclp_forex_var_pct > 0 ? "+" : ""}{trN(m.usdclp_forex_var_pct, 2)} % hoy</small>}</dd>
+            <dt>P2P sobre el dólar</dt><dd>{m && m.brecha_pct != null ? trN(m.brecha_pct, 2) + " %" : "—"}</dd>
+            <dt>Brecha del mercado</dt><dd>{snap && snap.spread_pond_pct != null ? trN(snap.spread_pond_pct, 2) + " %" : "—"}
+              {snap && snap.spread_pond_abs != null && <small>{trN(snap.spread_pond_abs, 2)} pesos</small>}</dd>
+          </dl>
+          {des && des.senal && des.senal !== "NEUTRO" && <div className="tr2-senal">
+            <b>{des.senal === "SUBE" ? "↗ El P2P suele subir" : "↘ El P2P suele bajar"} en la hora siguiente.</b> En {des.ventana_min} min el P2P se movió {trN(des.p2p_var_pct, 2)} % y el dólar formal {trN(des.fx_var_pct, 2)} %: el P2P tiende a alcanzarlo.</div>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function CajaTR() {
+  const I = useTrPoll("/api/inventario", 60000);
+  if (!I || !I.configurado) return <div><h3>Tu caja</h3><div className="tr2-tenue">{I ? "El inventario no está configurado." : "Cargando…"}</div></div>;
+  const pu = I.pct_usdt || 0, sal = I.saldos || {};
+  return (
+    <div>
+      <h3>Tu caja</h3>
+      <div className="tr2-grande">{trN(I.patrimonio_total_clp != null ? I.patrimonio_total_clp : I.patrimonio_clp)}</div>
+      <div className="tr2-tenue">pesos en total, {I.pnl_dia_clp >= 0 ? "+" : ""}{trN(I.pnl_dia_clp)} hoy{I.estimado ? " (estimado)" : ""}</div>
+      <div className="tr2-reparto"><span><b>{trN(pu, 1)} %</b> en USDT</span><span className="tr2-tenue"><b>{trN(100 - pu, 1)} %</b> en pesos</span></div>
+      <div className="tr2-barra" role="img" aria-label={trN(pu, 1) + " % en USDT"}><i style={{ width: pu + "%" }} /></div>
+      <dl className="tr2-saldos">
+        <dt>USDT en Binance</dt><dd>{trN(sal.usdt, 2)}</dd>
+        <dt>Pesos en Mercado Pago</dt><dd>{trN(sal.clp)}</dd>
+        {I.skipo_clp != null && <><dt>Pesos en Skipo</dt><dd>{trN(I.skipo_clp)}</dd></>}
+      </dl>
+    </div>
+  );
+}
+
+function EstaHoraTR() {
+  const P = useTrPoll("/api/plan_hoy", 300000);
+  const pr = (P && P.proximas_horas) || [];
+  const mx = Math.max(1, ...pr.map(x => x.indice || 0));
+  return (
+    <div>
+      <h3>Esta hora y las que vienen</h3>
+      <div className="tr2-horas">{pr.map((x, i) => <div key={x.hora} className={i === 0 ? "ya" : ""}>
+        <span>{trN(x.indice)}</span><i style={{ height: ((x.indice || 0) / mx * 56) + "px" }} /><span>{x.hora} h</span></div>)}</div>
+      <div className="tr2-tenue">qué tan buena es la hora para hacer órdenes, de 0 a 100</div>
+      {P && P.gap_sugerido != null && <div className="tr2-gap">
+        <div><b>{trN(P.gap_sugerido, 2)} %</b><span className="tr2-tenue">gap que conviene</span></div>
+        <div><b>{trN(P.gap_actual, 2)} %</b><span className="tr2-tenue">el tuyo</span></div>
+        <div><b>{P.posicion_objetivo}º</b><span className="tr2-tenue">puesto que rinde</span></div></div>}
+    </div>
+  );
+}
+
+function TramosTR() {
+  const d = useTrPoll("/api/punteros?verificados=1", 30000);
+  const [l, setL] = React.useState("BUY");
+  const filas = (d && (d[l] || d[l === "BUY" ? "compra" : "venta"])) || [];
+  return (
+    <section className="tr2-bloque">
+      <header><h3>Quién va primero en cada tramo</h3>
+        <div className="tr2-seg" role="group" aria-label="Lado">
+          <button aria-pressed={l === "BUY"} className="v" onClick={() => setL("BUY")}>Donde vendés</button>
+          <button aria-pressed={l === "SELL"} className="c" onClick={() => setL("SELL")}>Donde comprás</button></div>
+        <span className="tr2-tenue">sólo verificados</span></header>
+      <table className="tr2-tabla"><thead><tr><th>Mínimo del aviso</th><th>Va primero</th><th className="n">Su precio</th>
+        <th className="n tr2-sin-cel">Compiten</th><th className="n tr2-sin-cel">Plata en el tramo</th></tr></thead>
+        <tbody>{filas.map(t => <tr key={t.tramo} className={t.mi_puesto ? "mio" : ""}>
+          <td>{t.etiqueta}{t.mi_puesto && <span className="tr2-etq">vos {t.mi_puesto}º</span>}</td>
+          <td>{t.puntero ? t.puntero.anunciante : "—"}</td>
+          <td className="n">{t.puntero ? trN(t.puntero.precio, 2) : "—"}</td>
+          <td className="n tr2-sin-cel">{t.n}</td><td className="n tr2-sin-cel">{trN(t.capital_usdt)} USDT</td></tr>)}</tbody></table>
+    </section>
+  );
+}
+
+function LibroTR({ snap }) {
+  const fila = (x, i) => <tr key={i}><td className="p">{trN(x.precio, 2)}</td><td>{x.anunciante}</td><td className="n s">{trN(x.disponible)}</td></tr>;
+  const c = ((snap && snap.detalle_compra) || []).slice(0, 8), v = ((snap && snap.detalle_venta) || []).slice(0, 8);
+  return (
+    <section className="tr2-bloque">
+      <header><h3>El libro</h3><span className="tr2-tenue">los 8 primeros de cada lado</span></header>
+      <div className="tr2-libro">
+        <div className="vend"><h4>Venden USDT</h4><table className="tr2-tabla"><tbody>{c.map(fila)}</tbody></table></div>
+        <div className="comp"><h4>Compran USDT</h4><table className="tr2-tabla"><tbody>{v.map(fila)}</tbody></table></div>
+      </div>
+    </section>
+  );
+}
+
+function TrPlegable({ titulo, sub, children }) {
+  /* lo de adentro se monta solo al abrir: cerrado no consulta nada */
+  const [open, setOpen] = React.useState(false);
+  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>{titulo} <span>{sub}</span></summary>
+    <div className="cuerpo">{open && children}</div></details>;
+}
+
+window.P2PViews = { CarreraMerchant, PreciosCompactos, EstrategiaRapida, MacroBar, TiempoReal, Historico, Heatmap, PrecioChart, Inteligencia, Backup, RotacionCalc, CrossView, Muros, SystemBar, VolumenBar, VelocidadMercado, AsistenteOperativo, EstrategiaPanel, MiCampania, PlanHoy, InventarioCard, ChipBalance, CalculadoraCruzar, RutinasPanel, PizarraTR, MercadoAhoraTR, CajaTR, EstaHoraTR, TramosTR, LibroTR, TrPlegable };
 
 </script>
 <script type="text/babel">
@@ -9996,6 +10357,9 @@ function App() {
     r.style.setProperty("--accent-glow", `color-mix(in oklch, ${acc} 40%, transparent)`);
   }, [t.direction, t.density, t.accent]);
 
+  // COL84: /beta usa los grises y colores de Binance (CSS bajo html[data-beta="1"])
+  mE(() => { document.documentElement.setAttribute("data-beta", beta ? "1" : "0"); }, [beta]);
+
   if (!state) return <div className="loading">Conectando al mercado…</div>;
   const { snap, history, heatmap, count, vel } = state;
   const viewSnap = window.P2P.applyFilters(snap, filters);
@@ -10004,36 +10368,35 @@ function App() {
     <div className="app" data-animate={t.animatePrices ? "on" : "off"}>
       <Core.TopBar snap={viewSnap} secondsLeft={secondsLeft} cycleMs={state.cycleMs} />
       <Core.Tabs tab={tab} setTab={setTab} />
-      <V.VolumenBar />
-      {tab !== "backup" && <V.RutinasPanel onGoBackup={() => setTab("backup")} />}
+      {!(beta && tab === "tr") && <V.VolumenBar />}
+      {tab !== "backup" && !(beta && tab === "tr") && <V.RutinasPanel onGoBackup={() => setTab("backup")} />}
       <main className="content">
-        {/* ── LAYOUT BETA (COL36): grilla en vez de pila ──────────────
-            Mismos componentes, otra disposicion. Objetivo: que lo que se
-            decide MIRANDO entre en la primera pantalla. El grafico historico
-            del ponderado se saca de aca (vive en la pestaña Precio) y el
-            libro/listas quedan al final, que es donde se consultan, no donde
-            se decide. */}
+        {/* ── TIEMPO REAL NUEVO (COL84, solo /beta) ──────────────────
+            Pedido de Sebastian (9-dic) sobre la maqueta 2: arriba TODOS sus
+            anuncios con su puesto en el tramo (vendo rojo, compro verde, como
+            Binance), despues el mercado ahora (ritmo contra lo normal, dolar,
+            brecha), caja y hora, tramos y libro. Lo de antes queda plegado. */}
         {tab === "tr" && beta && (
-          <div className="beta-grid">
-            <div className="bc-12"><V.PreciosCompactos snap={viewSnap} /></div>
-            <div className="bc-7">
-              <V.PlanHoy />
-              <V.EstrategiaRapida />
+          <div className="tr2">
+            <V.PizarraTR />
+            <V.MercadoAhoraTR snap={viewSnap} />
+            <section className="tr2-dos"><V.CajaTR /><V.EstaHoraTR /></section>
+            <V.TramosTR />
+            <V.LibroTR snap={snap} />
+            <div className="tr2-mas">
+              <V.TrPlegable titulo="Asistente y calculadora para cruzar" sub="precio de flujo, presión, ¿conviene cruzar?">
+                <V.AsistenteOperativo /><V.CalculadoraCruzar /></V.TrPlegable>
+              <V.TrPlegable titulo="Velocidad del mercado" sub="gráficos de las últimas 12 h">
+                <V.VelocidadMercado /></V.TrPlegable>
+              <V.TrPlegable titulo="Brecha, libro completo y filtros" sub="la vista de antes">
+                <V.TiempoReal snap={viewSnap} history={history} showOrderBook={t.orderBook} vel={vel}
+                  filters={{ cfg: filters, onApply: applyFilters, info: viewSnap._filtro }} /></V.TrPlegable>
+              <V.TrPlegable titulo="Volumen estimado por exchange" sub="Binance y Bybit, de 1 h a 24 h">
+                <V.VolumenBar /></V.TrPlegable>
+              <V.TrPlegable titulo="Ajustes" sub="gap, mínimo, capital y tu nick">
+                <V.EstrategiaPanel /></V.TrPlegable>
             </div>
-            <div className="bc-5"><V.AsistenteOperativo /></div>
-            <div className="bc-7"><V.CarreraMerchant /></div>
-            <div className="bc-5">
-              <V.ChipBalance />
-              <V.InventarioCard />
-            </div>
-            <div className="bc-6"><V.MacroBar modo="card" /></div>
-            <div className="bc-6"><V.MiCampania /></div>
-            <div className="bc-12"><V.VelocidadMercado /></div>
-            <div className="bc-12"><V.CalculadoraCruzar /></div>
-            <div className="bc-12">
-              <V.TiempoReal snap={viewSnap} history={history} showOrderBook={t.orderBook} vel={vel}
-                filters={{ cfg: filters, onApply: applyFilters, info: viewSnap._filtro }} sinGrafico />
-            </div>
+            <V.RutinasPanel onGoBackup={() => setTab("backup")} />
           </div>
         )}
         {tab === "tr" && !beta && <V.PlanHoy />}
@@ -18529,6 +18892,499 @@ def api_contador_cuenta():
         {"dia": f["dia"].isoformat(), "ordenes": f["ordenes"], "apariciones": f["apariciones"], "lados": f["lados"]}
         for f in filas]})
 # ── FIN CONTADOR POR CUENTA (COL83) ──
+
+
+# ══════════════════════════════════════════════════════════════
+#  PIZARRA Y RITMO (COL84)
+# ══════════════════════════════════════════════════════════════
+# Rediseño de Tiempo Real (pedido de Sebastian, 9-dic; se prueba en /beta).
+#
+# PIZARRA = tus anuncios, TODOS (no uno por lado como /api/mi_posicion), cada
+# uno con su puesto entre los verificados de SU tramo de minimo, quien va 1º y
+# el precio para pasarlo. Los anuncios salen del bot de Telegram si mando hace
+# menos de 10 min (el bot los lee de tu cuenta: ve tambien los que estan fuera
+# del top-80); si no, del libro. El bot manda tambien el costo del stock (FIFO
+# de tus compras) y con eso cada anuncio de venta dice si cubre el costo.
+#
+# RITMO = ordenes del mercado de la ultima hora (contador COL83) contra lo
+# normal para ese dia de la semana y hora. Medido [B] en la base maestra
+# (jun-dic, 9-22 h, mediana de las 4 semanas previas): una hora bajo el 80% de
+# lo normal pasa en el 7,8% de las horas y 3 de cada 4 veces se normaliza en
+# la hora siguiente (sigue lenta el 28%). Por eso el aviso dice eso y no
+# inventa minutos.
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
+from datetime import timezone
+import json as _piz_json
+
+PIZARRA_BOT_FRESCO_MIN = 10          # despues de esto el dato del bot no se usa
+PIZARRA_CENTAVO = Decimal("0.01")
+
+RITMO_LENTO = 0.8                    # menos del 80% de lo normal = lento
+RITMO_MOVIDO = 1.2                   # mas del 120% = movido
+RITMO_MIN_NORMAL = 30                # con menos de 30 ordenes/h normales no se juzga
+RITMO_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+RITMO_NOTA_LENTO = "3 de cada 4 veces se normaliza dentro de la hora siguiente (medido jun–dic)."
+# Lo normal por dia de semana (0 = lunes) y hora de Chile: mediana de las
+# ordenes del mercado (contador nuevo) del 9-nov al 6-dic, base maestra,
+# solo horas con libro completo. Se usa hasta que la tabla cuenta_hora de
+# produccion junte 2 dias del mismo dia de semana (scratchpad normal_fijo.py).
+RITMO_NORMAL_FIJO = [
+    [132, 63, 32, 22, 14, 17, 39, 106, 257, 550, 830, 918, 992, 1058, 928, 992, 902, 971, 964, 994, 1054, 827, 758, 534],
+    [180, 102, 46, 30, 16, 22, 50, 141, 334, 527, 668, 852, 834, 906, 970, 786, 781, 736, 786, 976, 908, 658, 656, 518],
+    [196, 85, 56, 21, 16, 26, 50, 152, 267, 419, 636, 796, 818, 800, 841, 723, 700, 739, 826, 875, 790, 688, 549, 349],
+    [182, 102, 37, 22, 22, 24, 50, 120, 276, 444, 680, 739, 770, 760, 700, 755, 686, 724, 672, 676, 840, 696, 571, 428],
+    [194, 90, 46, 28, 12, 24, 42, 156, 276, 514, 700, 808, 924, 890, 931, 810, 916, 808, 835, 936, 833, 656, 534, 500],
+    [198, 159, 64, 47, 24, 18, 34, 129, 242, 446, 696, 835, 918, 904, 896, 887, 834, 808, 844, 824, 780, 644, 517, 366],
+    [161, 92, 42, 22, 16, 16, 28, 102, 172, 338, 521, 628, 668, 612, 694, 682, 670, 608, 628, 650, 656, 632, 510, 356],
+]
+
+
+# ── pizarra ───────────────────────────────────────────────────
+
+def _piz_dec(v):
+    """Decimal desde str (nunca desde float directo). None si no es numero."""
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        d = Decimal(str(v).strip().replace(",", "."))
+    except (InvalidOperation, ValueError):
+        return None
+    return d if d.is_finite() else None
+
+
+def _piz_out(d):
+    """Salida JSON: el calculo ya se hizo en Decimal; esto solo lo muestra."""
+    return None if d is None else float(d)  # float-ok: solo salida JSON, no se calcula con esto
+
+
+def _piz_es_mio(fila, nick):
+    return bool(nick) and str(fila.get("anunciante") or "").strip().lower() == nick
+
+
+def _piz_pasa_filtros(a, f):
+    """Los MISMOS filtros que /api/punteros (si filtraran distinto, la pizarra y
+    la tabla de tramos dirian puestos que no cierran)."""
+    try:
+        if float(a.get("disponible") or 0) < f.get("min_stock", 0):  # float-ok: umbral/clasificacion, no es dinero que se calcule
+            return False
+        if int(a.get("completadas") or 0) < f.get("min_ord", 0):
+            return False
+        if float(a.get("tasa_exito") or 0) < f.get("min_tasa", 0):  # float-ok: umbral/clasificacion, no es dinero que se calcule
+            return False
+    except (TypeError, ValueError):
+        return False
+    if f.get("solo_verif", True) and not a.get("es_merchant"):
+        return False
+    return True
+
+
+
+def pizarra_puesto(precio, minimo, filas, nick, vendo, filtros):
+    """Puesto de UN anuncio mio entre los OTROS verificados de su tramo.
+    vendo=True: tab Compra (gana el mas barato). vendo=False: tab Venta (gana el
+    mas caro). Puesto = 1 + cuantos estan ESTRICTAMENTE mejor; si alguien tiene
+    exactamente mi precio se marca 'empate' (Binance no dice quien va antes).
+    'lider' es el rival que va 1º SOLO si yo no voy 1º limpio; si voy 1º, el
+    mejor rival va en 'segundo' (revisor-trading COL84)."""
+    p = _piz_dec(precio)
+    mn = _piz_dec(minimo)
+    clave = _tramo_de(float(mn)) if mn is not None and mn > 0 else None  # float-ok: umbral/clasificacion, no es dinero que se calcule
+    etiqueta = next((e for _, _, c, e in TRAMOS_MINIMO if c == clave), None)
+    out = {"tramo": clave, "etiqueta": etiqueta, "puesto": None, "n": None,
+           "lider": None, "para_pasar": None, "empate": False, "segundo": None}
+    if p is None or clave is None:
+        return out
+    rivales = []
+    for a in filas:
+        if _piz_es_mio(a, nick):
+            continue
+        pa, ma = _piz_dec(a.get("precio")), _piz_dec(a.get("min_orden"))
+        if pa is None or pa <= 0 or ma is None or ma <= 0 or _tramo_de(float(ma)) != clave:  # float-ok: umbral/clasificacion, no es dinero que se calcule
+            continue
+        if not _piz_pasa_filtros(a, filtros):
+            continue
+        rivales.append((pa, a))
+    rivales.sort(key=lambda x: x[0], reverse=not vendo)
+    mejor = (lambda x: x < p) if vendo else (lambda x: x > p)
+    delante = [r for r in rivales if mejor(r[0])]
+    out["puesto"] = len(delante) + 1
+    out["n"] = len(rivales) + 1
+    out["empate"] = any(r[0] == p for r in rivales)
+    if rivales:
+        pl, al = rivales[0]
+        rival = {"anunciante": al.get("anunciante"), "precio": _piz_out(pl)}
+        if delante or out["empate"]:
+            out["lider"] = rival
+            paso = pl - PIZARRA_CENTAVO if vendo else pl + PIZARRA_CENTAVO
+            out["para_pasar"] = _piz_out(paso)
+        else:
+            out["segundo"] = rival
+    return out
+
+
+PIZARRA_MAX_ANUNCIOS = 50
+PIZARRA_MAX_CUERPO = 64 * 1024
+
+
+def _piz_en_linea(v):
+    """Falta = en linea. Si viene, solo True/1/'true'/'si' cuentan como en linea."""
+    if v is None:
+        return True
+    if isinstance(v, bool):
+        return v
+    return str(v).strip().lower() in ("1", "true", "si", "sí", "yes")
+
+
+def _piz_rango(d, lo, hi):
+    return d is not None and Decimal(lo) <= d <= Decimal(hi)
+
+
+def pizarra_validar_bot(cuerpo, ahora_utc=None):
+    """Valida lo que manda el bot. Devuelve (datos_normalizados, error).
+    El ts se guarda en UTC sin zona (el cambio de horario no corre nada) y se
+    rechaza si viene del futuro (> 2 min) o de hace mas de 1 dia: una foto del
+    futuro trabaria el upsert para siempre (revisor-trading COL84, ALTA)."""
+    if not isinstance(cuerpo, dict):
+        return None, "el cuerpo tiene que ser un objeto JSON"
+    ahora_utc = ahora_utc or datetime.now(timezone.utc).replace(tzinfo=None)
+    ts = cuerpo.get("ts")
+    try:
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool):
+            t = datetime.fromtimestamp(float(ts) / 1000, tz=timezone.utc)  # float-ok: epoch, no es dinero
+        else:
+            t = datetime.fromisoformat(str(ts))
+            t = t if t.tzinfo else t.replace(tzinfo=SANTIAGO_TZ)
+        t = t.astimezone(timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None, "ts invalido: epoch en ms o ISO con zona"
+    if t > ahora_utc + timedelta(minutes=2):
+        return None, "ts del futuro: revisá el reloj del bot"
+    if t < ahora_utc - timedelta(days=1):
+        return None, "ts de hace mas de un dia"
+    crudos = cuerpo.get("anuncios") or []
+    if not isinstance(crudos, list) or len(crudos) > PIZARRA_MAX_ANUNCIOS:
+        return None, f"anuncios tiene que ser una lista de hasta {PIZARRA_MAX_ANUNCIOS}"
+    anuncios = []
+    for i, a in enumerate(crudos):
+        if not isinstance(a, dict):
+            return None, f"anuncios[{i}] no es un objeto"
+        lado = str(a.get("lado") or "").strip().lower()
+        if lado not in ("vendo", "compro"):
+            return None, f"anuncios[{i}].lado tiene que ser 'vendo' o 'compro'"
+        precio, mn = _piz_dec(a.get("precio")), _piz_dec(a.get("min_clp"))
+        mx, disp = _piz_dec(a.get("max_clp")), _piz_dec(a.get("disponible_usdt"))
+        if not _piz_rango(precio, 100, 10000):
+            return None, f"anuncios[{i}].precio fuera de rango (100 a 10.000)"
+        if not _piz_rango(mn, 1, 1000000000):
+            return None, f"anuncios[{i}].min_clp falta o fuera de rango"
+        if mx is not None and not _piz_rango(mx, 1, 1000000000):
+            return None, f"anuncios[{i}].max_clp fuera de rango"
+        if not _piz_rango(disp, 0, 10000000):
+            return None, f"anuncios[{i}].disponible_usdt falta o fuera de rango"
+        anuncios.append({"lado": lado, "precio": str(precio), "min_clp": str(mn),
+                         "max_clp": (str(mx) if mx is not None else None), "disponible_usdt": str(disp),
+                         "en_linea": _piz_en_linea(a.get("en_linea"))})
+    stock = None
+    s = cuerpo.get("stock")
+    if s is not None:
+        if not isinstance(s, dict):
+            return None, "stock tiene que ser un objeto"
+        usdt, costo = _piz_dec(s.get("usdt")), _piz_dec(s.get("costo_promedio_clp"))
+        com = _piz_dec(s.get("comision_venta_pct"))
+        if not _piz_rango(usdt, 0, 10000000):
+            return None, "stock.usdt falta o fuera de rango"
+        if not _piz_rango(costo, 100, 10000):
+            return None, "stock.costo_promedio_clp falta o fuera de rango (100 a 10.000)"
+        if com is None or not (Decimal(0) <= com < Decimal(5)):
+            return None, "stock.comision_venta_pct obligatorio, en % (0.16 = 0,16 %)"
+        stock = {"usdt": str(usdt), "costo_promedio_clp": str(costo), "comision_venta_pct": str(com)}
+    return {"ts": t, "anuncios": anuncios, "stock": stock}, None
+
+
+def pizarra_equilibrio(costo, com_pct):
+    """Precio de venta desde el que el stock deja ganancia: costo / (1 - comision).
+    Redondeado HACIA ARRIBA al centavo: a ese precio seguro cubre."""
+    costo, com = _piz_dec(costo), _piz_dec(com_pct)
+    if costo is None or com is None:
+        return None
+    return (costo / (Decimal(1) - com / Decimal(100))).quantize(PIZARRA_CENTAVO, rounding=ROUND_CEILING)
+
+
+def _piz_deja(precio, costo, com):
+    """% que deja vender a 'precio' sobre el costo. Hacia ABAJO: una perdida
+    chica no se muestra como 0,00 (revisor-trading COL84)."""
+    neto = Decimal(str(precio)) * (Decimal(1) - com)
+    return ((neto - costo) / costo * 100).quantize(PIZARRA_CENTAVO, rounding=ROUND_FLOOR)
+
+
+def pizarra_armar(libro_c, libro_v, nick, filtros, bot=None, ahora_utc=None):
+    """Arma la pizarra. bot = {"ts" (UTC sin zona), "anuncios", "stock"} o None.
+    libro_c = tab Compra (venden USDT, ahi esta mi anuncio de VENTA)."""
+    ahora_utc = ahora_utc or datetime.now(timezone.utc).replace(tzinfo=None)
+    nick = (nick or "").strip().lower()
+    if not nick:
+        # sin nick no se sabe cuales son tuyos: tu propio anuncio contaria como rival
+        return {"ok": False, "error": "falta tu nick (Ajustes → mi nick)", "vendo": [], "compro": [],
+                "stock": None, "fuente": None, "bot_edad_min": None}
+    fresco = False
+    edad_min = None
+    if bot and bot.get("ts"):
+        edad_min = round((ahora_utc - bot["ts"]).total_seconds() / 60, 1)
+        fresco = -2 <= edad_min <= PIZARRA_BOT_FRESCO_MIN
+    out = {"ok": True, "fuente": "bot" if fresco else "libro", "bot_edad_min": edad_min,
+           "vendo": [], "compro": [], "stock": None}
+    for lado, filas, vendo in (("vendo", libro_c or [], True), ("compro", libro_v or [], False)):
+        mios_libro = [a for a in filas if _piz_es_mio(a, nick)]
+        if fresco:
+            base = [{"precio": a["precio"], "min": a["min_clp"], "disponible": a["disponible_usdt"]}
+                    for a in bot.get("anuncios") or [] if a["lado"] == lado and a.get("en_linea", True)]
+        else:
+            base = [{"precio": a.get("precio"), "min": a.get("min_orden"), "disponible": a.get("disponible")}
+                    for a in mios_libro]
+        libres = list(mios_libro)       # cada fila del libro se empareja una sola vez
+        for b in base:
+            p, mn = _piz_dec(b["precio"]), _piz_dec(b["min"])
+            mismo_min = lambda a: (mn is not None and _piz_dec(a.get("min_orden")) is not None  # noqa: E731
+                                   and abs(_piz_dec(a.get("min_orden")) - mn) <= 1)
+            par = next((a for a in libres if _piz_dec(a.get("precio")) == p and mismo_min(a)), None)
+            del_libro = False
+            if par is None and fresco:
+                # el bot puede tener hasta 10 min; el libro ~2. Si el libro tiene un
+                # anuncio tuyo con el mismo minimo y otro precio, repreciaste: manda el libro.
+                par = next((a for a in libres if mismo_min(a)), None)
+                if par is not None:
+                    p = _piz_dec(par.get("precio"))
+                    del_libro = True
+            if par is not None:
+                libres.remove(par)
+            fila = {"precio": _piz_out(p), "min_clp": _piz_out(mn),
+                    "disponible_usdt": _piz_out(_piz_dec(b["disponible"]) or Decimal(0)),
+                    "posicion_libro": par.get("posicion") if par is not None else None,
+                    "precio_del_libro": del_libro}
+            fila.update(pizarra_puesto(p, mn, filas, nick, vendo, filtros))
+            out[lado].append(fila)
+        out[lado].sort(key=lambda x: (x["precio"] is None, x["precio"] or 0), reverse=not vendo)
+    if fresco and bot.get("stock"):
+        s = bot["stock"]
+        eq = pizarra_equilibrio(s["costo_promedio_clp"], s["comision_venta_pct"])
+        out["stock"] = {"usdt": _piz_out(Decimal(s["usdt"])), "costo_promedio_clp": _piz_out(Decimal(s["costo_promedio_clp"])),
+                        "comision_venta_pct": _piz_out(Decimal(s["comision_venta_pct"])),
+                        "vender_sobre": _piz_out(eq)}
+        costo, com = Decimal(s["costo_promedio_clp"]), Decimal(s["comision_venta_pct"]) / Decimal(100)
+        for f in out["vendo"]:
+            if f["precio"]:
+                f["deja_pct"] = _piz_out(_piz_deja(f["precio"], costo, com))
+                f["cubre"] = eq is not None and Decimal(str(f["precio"])) >= eq
+            if f.get("para_pasar") is not None and eq is not None:
+                # el precio sugerido para pasar al 1º puede quedar bajo tu costo
+                f["pasar_bajo_costo"] = Decimal(str(f["para_pasar"])) < eq
+    pv = [f["precio"] for f in out["vendo"] if f["precio"]]
+    pc = [f["precio"] for f in out["compro"] if f["precio"]]
+    if pv and pc:
+        v, c = Decimal(str(min(pv))), Decimal(str(max(pc)))
+        b = v - c
+        out["brecha"] = {"pesos": _piz_out(b), "pct": _piz_out((b / c * 100).quantize(PIZARRA_CENTAVO))}
+    return out
+
+
+_pizarra_tabla_ok = False
+
+
+def _pizarra_init_tabla():
+    global _pizarra_tabla_ok
+    if _pizarra_tabla_ok:
+        return True
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS mis_anuncios_bot (
+                        id SMALLINT PRIMARY KEY CHECK (id = 1),
+                        ts TIMESTAMP NOT NULL,
+                        recibido TIMESTAMP NOT NULL,
+                        cuerpo TEXT NOT NULL
+                    )
+                """)
+            conn.commit()
+        _pizarra_tabla_ok = True
+    except Exception as e:
+        print(f"[PIZARRA tabla] {e}")
+    return _pizarra_tabla_ok
+
+
+def _pizarra_leer_bot():
+    if not _pizarra_init_tabla():
+        return None
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT ts, recibido, cuerpo FROM mis_anuncios_bot WHERE id = 1")
+                r = cur.fetchone()
+            conn.commit()
+        if not r:
+            return None
+        d = _piz_json.loads(r["cuerpo"])
+        return {"ts": r["ts"], "recibido": r["recibido"], "anuncios": d.get("anuncios") or [],
+                "stock": d.get("stock")}
+    except Exception as e:
+        print(f"[PIZARRA leer] {e}")
+        return None
+
+
+@app.route("/api/mis_anuncios", methods=["POST"])
+def api_mis_anuncios():
+    """COL84. El bot manda TODOS tus anuncios y el costo del stock (X-App-Token).
+    {"ts": epoch_ms | ISO con zona, "anuncios": [{"lado": "vendo"|"compro", "precio": "1041.49",
+      "min_clp": "20000", "max_clp": "500000", "disponible_usdt": "406.1", "en_linea": true}],
+     "stock": {"usdt": "695.29", "costo_promedio_clp": "1031.20", "comision_venta_pct": "0.16"}}
+    Numeros como texto (o numero). Fechas en UTC en la tabla. Una foto mas vieja
+    que la guardada no la pisa, salvo que la guardada este 'del futuro' (ts mas
+    de 2 min despues de su llegada): esa se reemplaza siempre."""
+    import hmac as _piz_hmac
+    # aca el token es OBLIGATORIO aunque APP_TOKEN no este configurado (escribe
+    # el costo del stock que despues se muestra para decidir precio)
+    if not APP_TOKEN or not _piz_hmac.compare_digest(request.headers.get("X-App-Token", ""), APP_TOKEN):
+        return jsonify({"ok": False, "error": "falta X-App-Token"}), 401
+    crudo = request.get_data(cache=False, as_text=True) or "{}"
+    if len(crudo) > PIZARRA_MAX_CUERPO:
+        return jsonify({"ok": False, "error": "cuerpo demasiado grande"}), 413
+    try:
+        cuerpo = _piz_json.loads(crudo)
+    except ValueError:
+        return jsonify({"ok": False, "error": "JSON invalido"}), 400
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None)
+    datos, err = pizarra_validar_bot(cuerpo, ahora)
+    if err:
+        return jsonify({"ok": False, "error": err}), 400
+    if not _pizarra_init_tabla():
+        return jsonify({"ok": False, "error": "sin tabla"}), 500
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""INSERT INTO mis_anuncios_bot (id, ts, recibido, cuerpo) VALUES (1, %s, %s, %s)
+                               ON CONFLICT (id) DO UPDATE SET ts = EXCLUDED.ts, recibido = EXCLUDED.recibido,
+                                                              cuerpo = EXCLUDED.cuerpo
+                               WHERE mis_anuncios_bot.ts < EXCLUDED.ts
+                                  OR mis_anuncios_bot.ts > mis_anuncios_bot.recibido + INTERVAL '2 minutes'""",
+                            (datos["ts"], ahora, _piz_json.dumps({"anuncios": datos["anuncios"],
+                                                                  "stock": datos["stock"]})))
+                guardado = cur.rowcount == 1
+            conn.commit()
+    except Exception as e:
+        print(f"[PIZARRA POST] {e}")
+        return jsonify({"ok": False, "error": str(e)[:200]}), 500
+    return jsonify({"ok": True, "guardado": guardado, "anuncios": len(datos["anuncios"]),
+                    "con_stock": datos["stock"] is not None,
+                    "nota": None if guardado else "habia una foto igual o mas nueva: no se piso"})
+
+
+@app.route("/api/pizarra")
+def api_pizarra():
+    """COL84. Tus anuncios con su puesto en su tramo (solo verificados) + costo del stock."""
+    with config_lock:
+        c = dict(config)
+    filtros = {"min_stock": float(c.get("FILTRO_MIN_USDT", 200) or 0),  # float-ok: umbral/clasificacion, no es dinero que se calcule
+               "min_ord": int(c.get("FILTRO_MIN_ORD", 100) or 0),
+               "min_tasa": float(c.get("FILTRO_MIN_TASA", 90) or 0), "solo_verif": True}  # float-ok: umbral/clasificacion, no es dinero que se calcule
+    libro_c, libro_v, edad, fuente = _libro_mas_fresco()
+    try:
+        out = pizarra_armar(libro_c, libro_v, c.get("MI_NICKNAME"), filtros, _pizarra_leer_bot())
+    except Exception as e:
+        print(f"[PIZARRA GET] {e}")
+        return jsonify({"ok": False, "error": str(e)[:200]}), 500
+    out.update({"nick": c.get("MI_NICKNAME"),
+                "libro_edad_seg": round(edad, 1) if edad is not None else None})
+    return jsonify(out)
+
+
+# ── ritmo ─────────────────────────────────────────────────────
+
+RITMO_MIN_DIAS = 3      # con 2 dias la "mediana" es un promedio y una hora floja la tira (revisor)
+
+
+def ritmo_normal(dia, previos):
+    """Lo normal por hora para 'dia'. previos = {fecha: {hora: ordenes}} de los
+    mismos dias de semana anteriores (solo las horas que el monitor vio). Por
+    hora: mediana de los previos si hay RITMO_MIN_DIAS o mas; si no, la tabla fija."""
+    fijo = RITMO_NORMAL_FIJO[dia.weekday()]
+    out, fuente = [], set()
+    for h in range(24):
+        vals = sorted(v[h] for v in previos.values() if h in v)
+        if len(vals) >= RITMO_MIN_DIAS:
+            n = len(vals)
+            med = vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2
+            out.append(int(round(med)))
+            fuente.add("produccion")
+        else:
+            out.append(fijo[h])
+            fuente.add("fija")
+    return out, ("+".join(sorted(fuente)))
+
+
+def ritmo_estado(por_hora, normal, ahora, con_dato=None):
+    """Ultimos 60 min contra lo normal. Mezcla la hora anterior (lo que falta
+    para completar 60 min) con lo que va de la actual. con_dato = horas que el
+    contador tiene hoy: una hora sin filas (monitor caido) NO es 'cero ordenes'."""
+    h = ahora.hour
+    m = ahora.minute + ahora.second / 60
+    peso_prev = (60 - m) / 60 if h > 0 else 0
+    hoy60 = (por_hora[h - 1] * peso_prev if h > 0 else 0) + por_hora[h]
+    normal60 = (normal[h - 1] * peso_prev if h > 0 else 0) + normal[h] * m / 60
+    out = {"hoy_60min": int(round(hoy60)), "normal_60min": int(round(normal60)), "ratio": None,
+           "pct": None, "estado": "tranquila", "icono": "🌙",
+           "titulo": "Hora tranquila", "nota": "Con tan pocas órdenes normales no se compara."}
+    if normal60 < RITMO_MIN_NORMAL:
+        return out
+    if con_dato is not None:
+        falta_prev = h > 0 and peso_prev > 0.25 and (h - 1) not in con_dato
+        falta_act = m > 10 and h not in con_dato
+        if falta_prev or falta_act:
+            out.update(estado="sin_dato", icono="⏳", titulo="Sin datos de la última hora",
+                       nota="El monitor no estuvo contando (¿se reinició?). Se compara de nuevo en unos minutos.")
+            return out
+    r = hoy60 / normal60
+    out["ratio"] = round(r, 2)
+    out["pct"] = int(round((r - 1) * 100))
+    if r < RITMO_LENTO:
+        out.update(estado="lento", icono="🐢", titulo="Más lento de lo normal", nota=RITMO_NOTA_LENTO)
+    elif r > RITMO_MOVIDO:
+        out.update(estado="movido", icono="⚡", titulo="Más movido de lo normal", nota=None)
+    else:
+        out.update(estado="normal", icono="👌", titulo="Ritmo normal", nota=None)
+    return out
+
+
+@app.route("/api/ritmo")
+def api_ritmo():
+    """COL84. Ordenes del mercado de la ultima hora contra lo normal para este
+    dia de la semana y hora (contador COL83)."""
+    ahora = datetime.now(SANTIAGO_TZ).replace(tzinfo=None)
+    hoy = ahora.date()
+    if not _contador_init_tablas():
+        return jsonify({"ok": False, "error": "sin tablas"}), 500
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("""SELECT dia, hora, SUM(ordenes) AS o FROM cuenta_hora
+                               WHERE exchange = %s AND dia IN %s GROUP BY dia, hora""",
+                            (CONTADOR_EXCHANGE, tuple([hoy] + [hoy - timedelta(weeks=w) for w in range(1, 5)])))
+                filas = cur.fetchall()
+            conn.commit()
+    except Exception as e:
+        print(f"[RITMO GET] {e}")
+        return jsonify({"ok": False, "error": str(e)[:200]}), 500
+    por_dia = {}
+    for r in filas:
+        por_dia.setdefault(r["dia"], {})[int(r["hora"])] = int(r["o"] or 0)
+    hoy_h = por_dia.pop(hoy, {})
+    por_hora = [hoy_h.get(h, 0) for h in range(24)]
+    normal, fuente = ritmo_normal(hoy, por_dia)
+    est = ritmo_estado(por_hora, normal, ahora, set(hoy_h))
+    return jsonify({"ok": True, "dia": hoy.isoformat(), "dia_semana": RITMO_DIAS[hoy.weekday()],
+                    "hora": ahora.hour, "por_hora": por_hora, "normal": normal, "normal_fuente": fuente,
+                    "ordenes_hoy": sum(por_hora), **est})
+
+# ── FIN PIZARRA Y RITMO (COL84) ──
 
 
 def _boot():
