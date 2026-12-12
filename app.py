@@ -19,7 +19,7 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL86"
+VERSION       = "COL87"
 VERSION_FECHA = "2026-12-12"
 
 config = {
@@ -3962,7 +3962,7 @@ html[data-beta="1"] body { font-variant-numeric: tabular-nums; }
 .tr3-tabla-boton:hover { background: #363c45; }
 .tr3-tabla-boton:focus-visible { outline: 2px solid #f0b90b; outline-offset: 2px; }
 .tr3-tabla-cuerpo { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 10px; }
-.tr3-tfila { display: grid; grid-template-columns: 28px 5px minmax(0,1fr) 78px 62px 62px; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--bg-2); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.tr3-tfila { display: grid; grid-template-columns: 28px 5px minmax(0,1fr) 78px 62px 62px 62px; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--bg-2); font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .tr3-tfila > span:nth-child(n+4) { text-align: right; }
 .tr3-tfila .pos { font-weight: 800; text-align: center; border-radius: 4px; background: #eaecef; color: #0b0e11; }
 .tr3-tfila .franja { width: 5px; height: 20px; border-radius: 2px; background: #5e6673; }
@@ -3974,7 +3974,12 @@ html[data-beta="1"] body { font-variant-numeric: tabular-nums; }
 .tr3-tfila.meta { background: transparent; border: 1.5px dashed #f0b90b; color: #f0b90b; font-weight: 650; }
 .tr3-tfila.meta .franja { background: #f0b90b; }
 .tr3-tfila.salto { background: transparent; padding: 0 8px; color: var(--text-3); }
-@media (max-width: 760px) { .tr3-tfila { grid-template-columns: 24px 4px minmax(0,1fr) 70px 54px 54px; gap: 6px; font-size: 13.5px; } }
+@media (max-width: 760px) { .tr3-tfila { grid-template-columns: 22px 4px minmax(0,1fr) 62px 44px 48px; gap: 5px; font-size: 13px; padding: 6px 6px; } .tr3-tfila .int { display: none; } .tr3-tfila .motivo { display: block; margin-left: 0; font-size: 10.5px; line-height: 1.2; } .tr3-tfila.meta .nick { white-space: normal; } }
+.tr3-tfila.gris { opacity: .5; }
+.tr3-tfila .motivo { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.tr3-tfila .stock.acaba { color: #ff9f43; font-weight: 700; }
+.tr3-tfila.yo .stock.acaba { color: #8a3a00; }
+.tr3-tabla-nota { font-size: 12px; color: var(--text-3); line-height: 1.45; padding: 4px 2px 0; }
 </style>
 </head>
 <body>
@@ -10238,6 +10243,9 @@ const TR_META_DIA = 12000;   /* meta de ganancia diaria (memoria meta-12k) */
 
 function TrAnuncio({ a, vendo }) {
   const on = a.en_linea !== false, sin = on && a.sin_saldo, r = a.reco;
+  /* COL87: el numero grande es el puesto que ve el cliente (grises incluidos) */
+  const pp = a.puesto_pantalla != null ? a.puesto_pantalla : a.puesto;
+  const np = a.n_pantalla != null ? a.n_pantalla : a.n;
   return (
     <article className={"tr3-ad " + (vendo ? "vendo" : "compro") + (on ? " on" : " off") + (sin ? " sinsaldo" : "")}>
       <div className="tr3-ad-top">
@@ -10248,12 +10256,12 @@ function TrAnuncio({ a, vendo }) {
       <div className="tr3-ad-mid">
         <div><div className="tr2-tenue">Tu precio</div><div className="tr3-precio"><TrCifras valor={a.precio} /></div></div>
         <div className="tr3-puesto">
-          <b className={on && a.puesto === 1 && !a.empate ? "uno" : ""}>{a.puesto != null ? a.puesto + "º" : "—"}</b>
-          <span className="tr2-tenue">{a.n != null ? (on ? "de " + a.n : "si lo prendés, de " + a.n) : ""}{a.empate ? " · empatado" : ""}</span>
+          <b className={on && pp === 1 && !a.empate ? "uno" : ""}>{pp != null ? pp + "º" : "—"}</b>
+          <span className="tr2-tenue">{np != null ? (on ? "de " + np : "si lo prendés, de " + np) : ""}{a.puesto != null && pp !== a.puesto ? " · " + a.puesto + "º sin los grises" : ""}{a.empate ? " · empatado" : ""}</span>
         </div>
       </div>
       <div className="tr3-rival">
-        {a.lider && <>1º: {a.lider.anunciante} a {trN(a.lider.precio, 2)}</>}
+        {a.lider && <>{pp > a.puesto ? "1º sin los grises: " : "1º: "}{a.lider.anunciante} a {trN(a.lider.precio, 2)}</>}
         {!a.lider && a.segundo && <>Detrás: {a.segundo.anunciante} a {trN(a.segundo.precio, 2)}</>}
         {vendo && on && a.deja_pct != null && <> · {a.deja_pct >= 0 ? "te deja +" + trN(a.deja_pct, 2) + " % sobre tu costo" : "queda " + trN(a.deja_pct, 2) + " % bajo tu costo"}</>}
         {on && !sin && a.posicion_libro == null && " · fuera del top-80"}
@@ -10278,18 +10286,26 @@ function TrTabla({ a, vendo }) {
         <span className="tr2-tenue">{a.resumen}</span>
       </button>
       {abierta && <div className="tr3-tabla-cuerpo" role="table" aria-label="posiciones del tramo">
-        <div className="tr3-tfila cab" role="row"><span>P</span><span /><span>Anunciante</span><span>Precio</span><span>Al 1º</span><span>Al de adelante</span></div>
-        {m && <div className="tr3-tfila meta" role="row"><span /><span className="franja" /><span>Para ir 1º</span><span>{trN(m.precio, 2)}</span>
-          <span>{(m.mover > 0 ? "+" : "−") + trN(Math.abs(m.mover), 2)}</span><span /></div>}
+        <div className="tr3-tfila cab" role="row"><span>P</span><span /><span>Anunciante</span><span>Precio</span><span>Stock</span><span>Al 1º</span><span className="int">Al de adelante</span></div>
+        {m && <div className="tr3-tfila meta" role="row"><span /><span className="franja" /><span className="nick">{a.meta_texto || "Para ir 1º"}</span><span>{trN(m.precio, 2)}</span>
+          <span /><span>{(m.mover > 0 ? "+" : "−") + trN(Math.abs(m.mover), 2)}</span><span className="int" /></div>}
         {a.tabla.map(f => <React.Fragment key={f.pos}>
-          {f.salto && <div className="tr3-tfila salto" role="row"><span /><span /><span>…</span><span /><span /><span /></div>}
-          <div className={"tr3-tfila" + (f.yo ? " yo" : "")} role="row">
+          {f.salto && <div className="tr3-tfila salto" role="row"><span /><span /><span>…</span><span /><span /><span /><span className="int" /></div>}
+          <div className={"tr3-tfila" + (f.yo ? " yo" : "") + (f.gris ? " gris" : "")} role="row" title={f.gris ? "No cuenta para la recomendación: " + f.gris : undefined}>
             <span className="pos">{f.pos}</span><span className="franja" />
-            <span className="nick">{f.yo ? "Tú" : f.anunciante}</span>
+            <span className="nick">{f.yo ? "Tú" : f.anunciante}{f.gris && <small className="motivo">{f.gris}</small>}</span>
             <span>{trN(f.precio, 2)}</span>
+            <span className={"stock" + (f.se_acaba ? " acaba" : "")} title={f.se_acaba ? "No le alcanza para 2 órdenes de tu mínimo" : undefined}>{f.stock == null ? "—" : trN(f.stock, 0)}</span>
             <span className="gap">{f.al_1 == null ? "Líder" : "+" + trN(f.al_1, 2)}</span>
             <span className="int">{f.al_ant == null ? "" : "+" + trN(f.al_ant, 2)}</span>
           </div></React.Fragment>)}
+        <div className="tr3-tabla-nota">
+          {a.tabla_fuente === "binance"
+            ? "Lo que ve quien escribe $" + trN(a.tabla_monto, 0) + " en Binance, sólo verificados."
+            : "Sin la consulta a Binance para este monto: armada con los primeros 80 del libro por tramo, puede no calzar con lo que ve el cliente."}
+          {a.tabla.some(f => f.gris) && " En gris: el cliente los ve, pero no cuentan para la recomendación."}
+          {a.tabla.some(f => f.se_acaba) && " Stock en naranjo: no le alcanza para 2 órdenes de tu mínimo."}
+        </div>
       </div>}
     </div>
   );
@@ -19240,33 +19256,72 @@ def _piz_pasa_filtros(a, f):
 
 
 
-def pizarra_puesto(precio, minimo, filas, nick, vendo, filtros):
-    """Puesto de UN anuncio mio entre los OTROS verificados de su tramo.
-    vendo=True: tab Compra (gana el mas barato). vendo=False: tab Venta (gana el
-    mas caro). Puesto = 1 + cuantos estan ESTRICTAMENTE mejor; si alguien tiene
-    exactamente mi precio se marca 'empate' (Binance no dice quien va antes).
-    'lider' es el rival que va 1º SOLO si yo no voy 1º limpio; si voy 1º, el
-    mejor rival va en 'segundo' (revisor-trading COL84)."""
+def _piz_motivo_gris(a, f):
+    """COL87. Por que un rival que el cliente SI ve no cuenta para la
+    recomendacion (los mismos filtros de calidad de siempre). None = cuenta."""
+    try:
+        disp = float(a.get("disponible") or 0)  # float-ok: umbral/clasificacion, no es dinero que se calcule
+        comp = int(a.get("completadas") or 0)
+        tasa = float(a.get("tasa_exito") or 0)  # float-ok: umbral/clasificacion, no es dinero que se calcule
+    except (TypeError, ValueError):
+        return "datos raros"
+    if f.get("solo_verif", True) and not a.get("es_merchant"):
+        return "sin verificar"
+    if comp < f.get("min_ord", 0):
+        return f"{comp} órdenes"
+    if tasa < f.get("min_tasa", 0):
+        return f"{tasa:.1f}".replace(".", ",") + " %"
+    if disp < f.get("min_stock", 0):
+        return "poco stock"
+    return None
+
+
+def pizarra_puesto(precio, minimo, filas, nick, vendo, filtros, vista=None, mi_stock=None):
+    """Puesto de UN anuncio mio. vendo=True: tab Compra (gana el mas barato).
+    vendo=False: tab Venta (gana el mas caro).
+
+    COL87 (pedido 12-dic, con capturas): la tabla es lo que ve el cliente que
+    escribe TU MINIMO. 'vista' = lo que Binance devuelve con ese monto y solo
+    verificados (_pizarra_vistas). Sin vista (Binance no contesto) queda lo de
+    antes: los verificados del libro de 80 cuyo minimo cae en tu tramo.
+    Todos los que el cliente ve van en la tabla y en puesto_pantalla; los que
+    no pasan los filtros de calidad van en gris y NO cuentan para puesto,
+    lider, para_pasar ni la recomendacion (regla de siempre).
+    Puesto = 1 + cuantos estan ESTRICTAMENTE mejor; precio igual = 'empate'."""
     p = _piz_dec(precio)
     mn = _piz_dec(minimo)
     clave = _tramo_de(float(mn)) if mn is not None and mn > 0 else None  # float-ok: umbral/clasificacion, no es dinero que se calcule
     etiqueta = next((e for _, _, c, e in TRAMOS_MINIMO if c == clave), None)
     out = {"tramo": clave, "etiqueta": etiqueta, "puesto": None, "n": None,
            "lider": None, "para_pasar": None, "empate": False, "segundo": None,
-           "tabla": [], "meta": None, "resumen": None}
+           "tabla": [], "meta": None, "meta_texto": None, "resumen": None,
+           "puesto_pantalla": None, "n_pantalla": None, "tabla_fuente": None, "tabla_monto": None,
+           "grises_adelante": 0}
     if p is None or clave is None:
         return out
-    rivales = []
-    for a in filas:
-        if _piz_es_mio(a, nick):
-            continue
-        pa, ma = _piz_dec(a.get("precio")), _piz_dec(a.get("min_orden"))
-        if pa is None or pa <= 0 or ma is None or ma <= 0 or _tramo_de(float(ma)) != clave:  # float-ok: umbral/clasificacion, no es dinero que se calcule
-            continue
-        if not _piz_pasa_filtros(a, filtros):
-            continue
-        rivales.append((pa, a))
-    rivales.sort(key=lambda x: x[0], reverse=not vendo)
+    cands = []
+    if vista is not None:
+        out["tabla_fuente"] = "binance"
+        for a in vista:
+            pa = _piz_dec(a.get("precio"))
+            if _piz_es_mio(a, nick) or pa is None or pa <= 0:
+                continue
+            cands.append((pa, a))
+    else:
+        out["tabla_fuente"] = "libro"
+        for a in filas:
+            if _piz_es_mio(a, nick):
+                continue
+            pa, ma = _piz_dec(a.get("precio")), _piz_dec(a.get("min_orden"))
+            if pa is None or pa <= 0 or ma is None or ma <= 0 or _tramo_de(float(ma)) != clave:  # float-ok: umbral/clasificacion, no es dinero que se calcule
+                continue
+            if filtros.get("solo_verif", True) and not a.get("es_merchant"):
+                continue
+            cands.append((pa, a))
+    out["tabla_monto"] = _piz_out(mn)
+    cands.sort(key=lambda x: x[0], reverse=not vendo)
+    gris = [_piz_motivo_gris(a, filtros) for _, a in cands]
+    rivales = [c for c, g in zip(cands, gris) if g is None]
     mejor = (lambda x: x < p) if vendo else (lambda x: x > p)
     delante = [r for r in rivales if mejor(r[0])]
     out["puesto"] = len(delante) + 1
@@ -19281,37 +19336,53 @@ def pizarra_puesto(precio, minimo, filas, nick, vendo, filtros):
             out["para_pasar"] = _piz_out(paso)
         else:
             out["segundo"] = rival
-    # COL86: tabla de posiciones del tramo (pedido 12-dic). Distancias en pesos por
-    # USDT, siempre positivas = cuanto mas atras esta esa fila (como en la tele).
-    k = len(delante)
-    lista = [(pa, al.get("anunciante"), False) for pa, al in rivales]
-    lista.insert(k, (p, None, True))      # ante un empate vas primero (puesto = 1 + estrictamente mejores)
+    # tabla: TODOS los que ve el cliente (grises incluidos), vos entre medio.
+    # Distancias en pesos por USDT, siempre positivas = cuanto mas atras.
+    k = sum(1 for pa, _ in cands if mejor(pa))
+    # revisor COL87 (ALTA): un gris adelante o empatado con vos tapa tu "1º"
+    out["grises_adelante"] = sum(1 for (pa, _), g in zip(cands, gris) if g is not None and (mejor(pa) or pa == p))
+    if out["puesto"] == 1 and not out["empate"] and not out["grises_adelante"] and k == 0 and cands:
+        # vas 1º en pantalla: "podes bajar/subir hasta" se mide contra el que te sigue
+        # en PANTALLA (gris o no); si lo pasas para atras, el cliente te ve 2º
+        out["segundo"] = {"anunciante": cands[0][1].get("anunciante"), "precio": _piz_out(cands[0][0])}
+    out["puesto_pantalla"] = k + 1
+    out["n_pantalla"] = len(cands) + 1
+    lista = [(pa, a, g) for (pa, a), g in zip(cands, gris)]
+    lista.insert(k, (p, None, None))      # ante un empate vas primero (puesto = 1 + estrictamente mejores)
     if len(lista) <= PIZARRA_TABLA_MAX:
         idx = list(range(len(lista)))
     else:
         idx = sorted(set(range(3)) | set(range(max(0, k - 2), min(len(lista), k + 3))))
     previo = None
     for i in idx:
-        pi, quien, yo = lista[i]
+        pi, a, g = lista[i]
+        yo = a is None
+        disp = _piz_dec(mi_stock) if yo else _piz_dec(a.get("disponible"))
         out["tabla"].append({
-            "pos": i + 1, "anunciante": quien, "yo": yo, "precio": _piz_out(pi),
+            "pos": i + 1, "anunciante": None if yo else a.get("anunciante"), "yo": yo,
+            "precio": _piz_out(pi),
             "al_1": _piz_out(abs(pi - lista[0][0])) if i > 0 else None,
             "al_ant": _piz_out(abs(pi - lista[i - 1][0])) if i > 0 else None,
-            "salto": previo is not None and i != previo + 1})
+            "salto": previo is not None and i != previo + 1,
+            "stock": _piz_out(disp) if disp is not None else None,
+            # no le alcanza para 2 ordenes de TU minimo: se le acaba pronto
+            "se_acaba": bool(disp is not None and disp * pi < 2 * mn),
+            "gris": g})
         previo = i
     if out["para_pasar"] is not None:
         pp = Decimal(str(out["para_pasar"]))
         out["meta"] = {"precio": out["para_pasar"], "mover": _piz_out(pp - p)}
-    if not rivales:
+        primero_cuenta = bool(cands) and cands[0][1] is rivales[0][1]
+        out["meta_texto"] = "Para ir 1º" if primero_cuenta else f"Para pasar a {rivales[0][1].get('anunciante')}"
+    if not cands:
         out["resumen"] = "solo en el tramo"
-    elif out["empate"] and not delante:
+    elif k == 0 and any(pa == p for pa, _ in cands):
         out["resumen"] = "empatado con el 1º"
-    elif not delante:
-        out["resumen"] = f"{_piz_fmt(abs(rivales[0][0] - p))} de ventaja"
+    elif k == 0:
+        out["resumen"] = f"{_piz_fmt(abs(cands[0][0] - p))} de ventaja"
     else:
-        out["resumen"] = f"a {_piz_fmt(abs(p - rivales[0][0]))} del 1º"
+        out["resumen"] = f"a {_piz_fmt(abs(p - cands[0][0]))} del 1º"
     return out
-
 
 PIZARRA_TABLA_MAX = 8
 
@@ -19434,7 +19505,136 @@ def _piz_deja(precio, costo, com):
     return ((neto - costo) / costo * 100).quantize(PIZARRA_CENTAVO, rounding=ROUND_FLOOR)
 
 
-def pizarra_armar(libro_c, libro_v, nick, filtros, bot=None, ahora_utc=None):
+PIZARRA_VISTA_CACHE_SEG = 25
+PIZARRA_VISTAS_MAX = 8
+_piz_bn = {"filas": {}, "hasta": 0.0, "falla": None, "en_curso": False}
+_piz_bn_lock = threading.Lock()
+_PIZ_TIPO = {"vendo": "BUY", "compro": "SELL"}    # tab Compra = BUY (ahi esta tu venta)
+
+
+def _pizarra_pedidos(bot, libro_c, libro_v, nick, ahora_utc=None):
+    """COL87. [(lado, monto)] a consultar: el minimo de cada anuncio tuyo.
+    Los del bot solo si el bot esta fresco (si no, la pizarra no los usa);
+    primero los prendidos y el cupo se reparte entre los dos lados (revisor)."""
+    nick = (nick or "").strip().lower()
+    ahora_utc = ahora_utc or datetime.now(timezone.utc).replace(tzinfo=None)
+    cands = []            # (no prendido, lado, monto)
+    if bot and bot.get("ts"):
+        edad = (ahora_utc - bot["ts"]).total_seconds() / 60
+        if -2 <= edad <= PIZARRA_BOT_FRESCO_MIN:
+            for a in bot.get("anuncios") or []:
+                m = _piz_dec(a.get("min_clp"))
+                if a.get("lado") in _PIZ_TIPO and m is not None and m > 0:
+                    cands.append((not _piz_en_linea(a.get("en_linea")), a["lado"], int(m)))
+    for lado, filas in (("vendo", libro_c), ("compro", libro_v)):
+        for a in filas or []:
+            m = _piz_dec(a.get("min_orden"))
+            if nick and _piz_es_mio(a, nick) and m is not None and m > 0:
+                cands.append((False, lado, int(m)))
+    cands.sort()
+    por_lado = {"vendo": [], "compro": []}
+    for _, lado, m in cands:
+        if (lado, m) not in por_lado[lado]:
+            por_lado[lado].append((lado, m))
+    ped = []
+    while len(ped) < PIZARRA_VISTAS_MAX and (por_lado["vendo"] or por_lado["compro"]):
+        for lado in ("vendo", "compro"):        # uno y uno
+            if por_lado[lado] and len(ped) < PIZARRA_VISTAS_MAX:
+                ped.append(por_lado[lado].pop(0))
+    return ped
+
+
+PIZARRA_VISTA_PLAZO_SEG = 9          # lo maximo que /api/pizarra espera a Binance
+PIZARRA_VISTA_PAUSA_LIMITE_SEG = 600  # Binance dijo 418/429: 10 min sin preguntar
+
+
+def _pizarra_vistas(pedidos):
+    """COL87. {(lado, monto): filas} = lo que ve en Binance el que escribe ese
+    monto, solo verificados (la misma consulta de /api/brecha, COL74).
+    - Cache de 25 s por filtro; si /api/brecha ya lo pidio hace poco, sirve.
+    - Las consultas van FUERA del candado, con plazo total de 9 s: lo que llega
+      tarde queda en la cache para la proxima vuelta (revisor: no trabar el worker).
+    - Lo que si llego se guarda aunque otra falle.
+    - Pausa: 2 min si falla, 10 min si Binance dice 418/429, y respeta la pausa
+      de /api/brecha (misma IP que el colector).
+    Devuelve (vistas, aviso). Los anuncios sin vista caen al libro por tramo."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    out, faltan = {}, []
+    with _piz_bn_lock:
+        ahora = time.time()
+        bd = None
+        if _brecha_bn_lock.acquire(blocking=False):      # sin esperar: si /brecha esta pidiendo, no se reusa
+            try:
+                cb = _brecha_bn.get("clave")
+                if _brecha_bn.get("datos") and cb and cb[1] and ahora - _brecha_bn.get("t", 0) < BRECHA_BINANCE_CACHE_SEG:
+                    bd = dict(_brecha_bn["datos"])
+                brecha_falla = _brecha_bn.get("falla_t", 0)
+            finally:
+                _brecha_bn_lock.release()
+        else:
+            brecha_falla = 0
+        for lado, m in pedidos:
+            t = _PIZ_TIPO[lado]
+            hit = _piz_bn["filas"].get((t, m))
+            if hit and ahora - hit[0] < PIZARRA_VISTA_CACHE_SEG:
+                out[(lado, m)] = hit[1]
+            elif bd and (t, m) in bd:
+                out[(lado, m)] = bd[(t, m)]
+            else:
+                faltan.append((lado, m))
+        if not faltan:
+            return out, None
+        if ahora < _piz_bn["hasta"] or ahora - brecha_falla < BRECHA_BINANCE_PAUSA_SEG:
+            return out, _piz_bn["falla"] or "Binance en pausa"
+        if _piz_bn["en_curso"]:
+            return out, None                   # otro pedido ya esta preguntando: se sirve lo que hay
+        _piz_bn["en_curso"] = True
+        with config_lock:
+            c = dict(config)
+
+    def anotar(q, fut):
+        try:
+            filas = fut.result()
+        except Exception as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            with _piz_bn_lock:
+                pausa = PIZARRA_VISTA_PAUSA_LIMITE_SEG if code in (418, 429) else BRECHA_BINANCE_PAUSA_SEG
+                _piz_bn["hasta"] = max(_piz_bn["hasta"], time.time() + pausa)
+                _piz_bn["falla"] = str(e)[:150]
+            print(f"[PIZARRA BINANCE] {e}")
+            return
+        with _piz_bn_lock:
+            if len(_piz_bn["filas"]) > 40:
+                _piz_bn["filas"].clear()
+            _piz_bn["filas"][(_PIZ_TIPO[q[0]], q[1])] = (time.time(), filas)
+
+    ex = ThreadPoolExecutor(max_workers=min(4, len(faltan)))
+    try:
+        futs = {}
+        for q in faltan:
+            futs[ex.submit(_brecha_pedir_filtro, _PIZ_TIPO[q[0]], q[1], True, c)] = q
+        hechos, pendientes = wait(list(futs), timeout=PIZARRA_VISTA_PLAZO_SEG)
+        for f in hechos:                       # en este hilo: la pausa y la cache quedan listas ya
+            anotar(futs[f], f)
+        for f in pendientes:                   # lo que llegue tarde queda para la proxima vuelta
+            f.add_done_callback(lambda fut, q=futs[f]: anotar(q, fut))
+    finally:
+        ex.shutdown(wait=False)
+        with _piz_bn_lock:
+            _piz_bn["en_curso"] = False
+    aviso = None
+    for f in hechos:
+        q = futs[f]
+        if f.exception() is None:
+            out[q] = f.result()
+        else:
+            aviso = _piz_bn["falla"]
+    if len(hechos) < len(futs):
+        aviso = aviso or "Binance tardó: algunas tablas salen del libro de 80"
+    return out, aviso
+
+
+def pizarra_armar(libro_c, libro_v, nick, filtros, bot=None, ahora_utc=None, vistas=None):
     """Arma la pizarra. bot = {"ts" (UTC sin zona), "anuncios", "stock"} o None.
     libro_c = tab Compra (venden USDT, ahi esta mi anuncio de VENTA)."""
     ahora_utc = ahora_utc or datetime.now(timezone.utc).replace(tzinfo=None)
@@ -19495,7 +19695,10 @@ def pizarra_armar(libro_c, libro_v, nick, filtros, bot=None, ahora_utc=None):
                     # no sale en el libro porque nadie lo puede tomar (sesion del bot, 12-dic)
                     "sin_saldo": bool(en_linea and par is None and p is not None and mn is not None
                                       and disp * p < mn)}
-            fila.update(pizarra_puesto(p, mn, filas, nick, vendo, filtros))
+            vista = None
+            if vistas and mn is not None and mn > 0:
+                vista = vistas.get((lado, int(mn)))
+            fila.update(pizarra_puesto(p, mn, filas, nick, vendo, filtros, vista=vista, mi_stock=disp))
             out[lado].append(fila)
         out[lado].sort(key=lambda x: (x["precio"] is None, x["precio"] or 0), reverse=not vendo)
         out[lado].sort(key=lambda x: (not x["en_linea"], x["sin_saldo"]))   # COL85: prendidos primero (sort estable)
@@ -19628,8 +19831,14 @@ def api_pizarra():
                "min_ord": int(c.get("FILTRO_MIN_ORD", 100) or 0),
                "min_tasa": float(c.get("FILTRO_MIN_TASA", 90) or 0), "solo_verif": True}  # float-ok: umbral/clasificacion, no es dinero que se calcule
     libro_c, libro_v, edad, fuente = _libro_mas_fresco()
+    bot = _pizarra_leer_bot()
     try:
-        out = pizarra_armar(libro_c, libro_v, c.get("MI_NICKNAME"), filtros, _pizarra_leer_bot())
+        vistas, aviso_bn = _pizarra_vistas(_pizarra_pedidos(bot, libro_c, libro_v, c.get("MI_NICKNAME")))
+    except Exception as e:      # la pizarra no se cae por esto: queda el libro de 80
+        vistas, aviso_bn = {}, str(e)[:150]
+    try:
+        out = pizarra_armar(libro_c, libro_v, c.get("MI_NICKNAME"), filtros, bot, vistas=vistas)
+        out["aviso_tabla"] = aviso_bn
     except Exception as e:
         print(f"[PIZARRA GET] {e}")
         return jsonify({"ok": False, "error": str(e)[:200]}), 500
@@ -19766,8 +19975,9 @@ def pizarra_reco(f, vendo, deja, eq=None):
     p = Decimal(str(f["precio"])) if f.get("precio") is not None else None
     if not f.get("en_linea", True):
         if f.get("puesto"):
+            pp_, np_ = f.get("puesto_pantalla") or f["puesto"], f.get("n_pantalla") or f["n"]
             return {"tipo": "apagado", "titulo": "Apagado.",
-                    "texto": f"Prendido irías {f['puesto']}º de {f['n']}."}
+                    "texto": f"Prendido irías {pp_}º de {np_}."}
         return {"tipo": "apagado", "titulo": "Apagado.", "texto": "No compite."}
     if f.get("sin_saldo"):
         clp = Decimal(str(f["disponible_usdt"])) * p if p is not None else Decimal(0)
@@ -19780,6 +19990,12 @@ def pizarra_reco(f, vendo, deja, eq=None):
         return {"tipo": "no", "titulo": "La vuelta no deja.",
                 "texto": f"Hoy queda en {_piz_fmt(deja)} por USDT"
                          + (": pasar al 1º la empeora." if f.get("para_pasar") is not None else ": revisá el precio.")}
+    sg = " sin los grises" if (f.get("puesto_pantalla") or f["puesto"]) != f["puesto"] else ""
+    if f["puesto"] == 1 and not f.get("empate") and f.get("grises_adelante"):
+        # revisor COL87 (ALTA): no sugerir mover si un gris ya te tapa en pantalla
+        return {"tipo": "info", "titulo": "1º sin los grises.",
+                "texto": f"En la pantalla del cliente vas {f.get('puesto_pantalla')}º: adelante o empatados hay "
+                         f"{f['grises_adelante']} en gris (pocas órdenes, tasa o stock). Si bajás, quedás más atrás."}
     if f["puesto"] == 1 and not f.get("empate"):
         s = f.get("segundo")
         if not s:
@@ -19796,20 +20012,22 @@ def pizarra_reco(f, vendo, deja, eq=None):
     cuesta = abs(pp - p)
     if vendo and f.get("pasar_bajo_costo"):
         return {"tipo": "no", "titulo": "No lo pases.",
-                "texto": f"Para ir 1º habría que vender a {_piz_fmt(pp)}, bajo tu costo ({_piz_fmt(eq)})."}
+                "texto": f"{f.get('meta_texto') or 'Para ir 1º'} habría que vender a {_piz_fmt(pp)}, bajo tu costo ({_piz_fmt(eq)})."}
+    mt = f.get("meta_texto") or "Para ir 1º"
+    vas = "vas 1º" if mt == "Para ir 1º" else "pasás a " + mt[len("Para pasar a "):]
     if deja is None:
-        return {"tipo": "info", "titulo": "Para ir 1º:",
+        return {"tipo": "info", "titulo": mt + ":",
                 "texto": f"{_piz_fmt(pp)} ({'bajar' if vendo else 'subir'} {_piz_fmt(cuesta)})."}
     if cuesta * 4 < deja:
         return {"tipo": "pasar", "titulo": "Pasalo.",
-                "texto": f"A {_piz_fmt(pp)} vas 1º. Cuesta {_piz_fmt(cuesta)} y la vuelta deja {_piz_fmt(deja)}."}
+                "texto": f"A {_piz_fmt(pp)} {vas}. Cuesta {_piz_fmt(cuesta)} y la vuelta deja {_piz_fmt(deja)}."}
     if f["puesto"] == 1:        # 1º empatado y pasar no conviene
         return {"tipo": "quedate", "titulo": "Quedate empatado.",
                 "texto": f"Desempatar cuesta {_piz_fmt(cuesta)}, más de un cuarto de lo que deja la vuelta ({_piz_fmt(deja)})."}
     if f["puesto"] == 2:
-        return {"tipo": "quedate", "titulo": "Quedate 2º.",
+        return {"tipo": "quedate", "titulo": "Quedate 2º" + sg + ".",
                 "texto": f"Pasar cuesta {_piz_fmt(cuesta)}, más de un cuarto de lo que deja la vuelta ({_piz_fmt(deja)})."}
-    return {"tipo": "ojo", "titulo": f"{f['puesto']}º rinde como apagado.",
+    return {"tipo": "ojo", "titulo": f"{f['puesto']}º{sg} rinde como apagado.",
             "texto": f"Pasar al 1º cuesta {_piz_fmt(cuesta)} y la vuelta deja {_piz_fmt(deja)}. Buscá el 2º en el libro."}
 
 
