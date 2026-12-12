@@ -19,8 +19,8 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL84"
-VERSION_FECHA = "2026-12-09"
+VERSION       = "COL85"
+VERSION_FECHA = "2026-12-12"
 
 config = {
     "MONEDA":               "USDT",
@@ -3871,6 +3871,91 @@ html[data-beta="1"] body { font-variant-numeric: tabular-nums; }
   .tr2-mas > details > summary span { flex-basis: 100%; padding-left: 26px; }
 }
 
+
+/* ── COL85: Tiempo Real v3 (/beta) ── */
+.tr3 { display: flex; flex-direction: column; gap: 14px; }
+.tr3-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.tr3-cab h2 { margin: 0; font-size: 26px; font-weight: 700; font-stretch: 90%; }
+.tr3-verde { color: #0ecb81; } .tr3-rojo { color: #f6465d; } .tr3-naranja { color: #ff9f43; } .tr3-amarillo { color: #f0b90b; }
+.tr3-caja { background: var(--bg-1); border-radius: 12px; padding: 18px 20px; box-sizing: border-box; min-width: 0; }
+.tr3-caja h3 { margin: 0 0 14px; }
+.tr3-stock { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; background: var(--bg-1); border-radius: 12px; padding: 12px 18px; }
+.tr3-stock b { font-size: 18px; font-weight: 700; }
+.tr3-ads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 12px; }
+.tr3-ad { display: flex; flex-direction: column; gap: 12px; border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.tr3-ad.on { background: var(--bg-1); border: 1px solid var(--line); }
+.tr3-ad.off { border: 1px dashed #474d57; opacity: .72; }
+.tr3-ad-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr3-lado { font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 6px; }
+.tr3-ad.on.vendo .tr3-lado { background: #f6465d; color: #fff; }
+.tr3-ad.on.compro .tr3-lado { background: #0ecb81; color: #0b0e11; }
+.tr3-ad.off.vendo .tr3-lado { border: 1px solid #f6465d; color: #f6465d; }
+.tr3-ad.off.compro .tr3-lado { border: 1px solid #0ecb81; color: #0ecb81; }
+.tr3-estado { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+.tr3-estado i { width: 8px; height: 8px; border-radius: 50%; }
+.tr3-ad.on .tr3-estado { background: color-mix(in oklab, #0ecb81 15%, transparent); color: #0ecb81; }
+.tr3-ad.on .tr3-estado i { background: #0ecb81; box-shadow: 0 0 0 3px color-mix(in oklab, #0ecb81 28%, transparent); }
+.tr3-ad.off .tr3-estado { background: var(--bg-2); color: var(--text-3); }
+.tr3-ad.off .tr3-estado i { background: #5e6673; }
+.tr3-ad-mid { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.tr3-precio { font-size: 34px; font-weight: 700; line-height: 1.1; font-stretch: 80%; }
+.tr3-ad.on.vendo .tr3-precio { color: #f6465d; } .tr3-ad.on.compro .tr3-precio { color: #0ecb81; }
+.tr3-puesto { text-align: right; }
+.tr3-puesto b { display: block; font-size: 34px; line-height: 1.1; font-weight: 700; }
+.tr3-ad.on.vendo .tr3-puesto b.uno { color: #f6465d; } .tr3-ad.on.compro .tr3-puesto b.uno { color: #0ecb81; }
+.tr3-rival { font-size: 14px; color: var(--text-2); }
+.tr3-reco { font-size: 14px; color: var(--text-2); background: var(--bg-2); border-radius: 8px; padding: 10px 12px; }
+.tr3-reco b { color: var(--text); }
+.tr3-reco.pasar b, .tr3-reco.subir b, .tr3-reco.bajar b { color: #0ecb81; }
+.tr3-reco.no b, .tr3-reco.ojo b { color: #ff9f43; }
+.tr3-ad.off .tr3-reco { background: transparent; border: 1px solid var(--line); }
+.tr3-pie { font-size: 13px; }
+.tr3-graf-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+.tr3-graf-cab h3 { margin: 0; }
+.tr3-graf { display: flex; align-items: stretch; gap: 3px; height: 220px; border-bottom: 1px solid var(--line); }
+.tr3-graf > div { flex: 1; position: relative; min-width: 0; }
+.tr3-graf span { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 3px 3px 0 0; }
+.tr3-hoy { background: #b7bdc6; } .tr3-hoy.ahora { background: #eaecef; }
+.tr3-proy { background: color-mix(in oklab, #ffb066 42%, transparent); border-top: 2px dashed #ff9f43; box-sizing: border-box; }
+.tr3-graf span.tr3-normal { left: -2px; right: -2px; height: 3px; border-radius: 2px; background: #f0b90b; box-shadow: 0 0 0 1px var(--bg-1); }
+.tr3-eje { display: flex; gap: 3px; margin-top: 4px; } .tr3-eje span { flex: 1; text-align: center; font-size: 11px; color: var(--text-3); }
+.tr3-ley { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.tr3-ley span { display: inline-flex; align-items: center; gap: 6px; }
+.tr3-ley i { width: 12px; height: 12px; border-radius: 2px; }
+.tr3-ley i.hoy { background: #b7bdc6; } .tr3-ley i.ahora { background: #eaecef; }
+.tr3-ley i.proy { background: color-mix(in oklab, #ffb066 42%, transparent); border-top: 2px dashed #ff9f43; box-sizing: border-box; }
+.tr3-ley i.normal { width: 16px; height: 3px; background: #f0b90b; }
+.tr3-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.tr3-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 12px; }
+.tr3-dl.cuatro { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tr3-dl .ancho { grid-column: 1 / -1; }
+.tr3-dl dt { font-size: 13px; color: var(--text-3); }
+.tr3-dl dd { margin: 2px 0 0; font-size: 26px; font-weight: 700; font-stretch: 85%; }
+.tr3-dl dd small { display: block; font-size: 13px; font-weight: 400; font-stretch: 100%; color: var(--text-3); }
+.tr3-yo { background: #2a2614; outline: 1px solid color-mix(in oklab, #f0b90b 35%, transparent); }
+.tr3-yo h3 { color: #f0b90b; } .tr3-yo dt, .tr3-yo dd small, .tr3-yo .tr2-tenue { color: #c9bf98; }
+.tr3-meta { position: relative; height: 22px; background: var(--bg-2); border-radius: 6px; margin-top: 6px; }
+.tr3-meta i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.tr3-meta i.hoy { background: #f0b90b; }
+.tr3-meta i.proy { background: color-mix(in oklab, #ffb066 42%, transparent); border-right: 2px dashed #ff9f43; }
+.tr3-meta u { position: absolute; top: -6px; bottom: -6px; width: 2px; background: #eaecef; }
+.tr3-meta-ley { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-top: 8px; }
+.tr3-falta { margin-top: 10px; font-size: 14px; color: var(--text-2); } .tr3-falta b { color: var(--text); }
+.tr3-dias { margin-top: 16px; }
+.tr3-dias .barras { display: flex; align-items: flex-end; gap: 6px; height: 74px; margin-top: 6px; }
+.tr3-dias .barras > div { flex: 1; max-width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; }
+.tr3-dias .barras i { width: 100%; background: #5e6673; border-radius: 3px 3px 0 0; } .tr3-dias .barras i.hoy { background: #f0b90b; }
+.tr3-dias .barras span { font-size: 11px; color: var(--text-3); }
+.tr3-nota { margin-top: 12px; font-size: 12.5px; }
+.tr3-ad.sinsaldo { border: 1px dashed #ff9f43; opacity: .85; background: transparent; }
+.tr3-ad.on.sinsaldo .tr3-estado { background: color-mix(in oklab, #ff9f43 16%, transparent); color: #ff9f43; }
+.tr3-ad.on.sinsaldo .tr3-estado i { background: #ff9f43; box-shadow: none; }
+.tr3-ad.sinsaldo .tr3-precio { color: var(--text) !important; }
+.tr3-reco.sinsaldo b, .tr3-reco.quedate b { color: #ff9f43; } .tr3-reco.quedate b { color: var(--text); }
+.tr3-ganancia { display: flex; flex-direction: column; gap: 8px; background: var(--bg-1); border-radius: 12px; padding: 14px 18px; }
+.tr3-ganancia b { font-size: 28px; font-weight: 700; font-stretch: 85%; }
+.tr3-meta.chica { height: 8px; margin: 0; }
+@media (max-width: 760px) { .tr3-graf { height: 170px; gap: 2px; } .tr3-dl dd { font-size: 22px; } .tr3-precio, .tr3-puesto b { font-size: 28px; } }
 </style>
 </head>
 <body>
@@ -10108,31 +10193,55 @@ function TrCifras({ valor, dec }) {
   </span>;
 }
 
-function TrAnuncio({ a, vendo, chico }) {
+/* ── COL85: TIEMPO REAL v3 (solo /beta). Pedido de Sebastian, 11-dic, sobre el
+   lienzo "Tiempo real v3": anuncios prendidos y apagados bien distintos, con una
+   recomendacion cada uno; lo normal en amarillo y la proyeccion en naranja en el
+   grafico; Mercado hoy / Yo hoy; el mes rumbo a Plata. ── */
+function useTrPoll3(ruta, ms) {
+  /* como useTrPoll, pero con ruta vacia no consulta (hasta saber el nick) */
+  const [d, setD] = React.useState(null);
+  React.useEffect(() => {
+    if (!ruta) return undefined;
+    let stop = false;
+    const cargar = () => fetch(trB() + ruta).then(r => r.json())
+      .then(j => { if (!stop) setD(j); }).catch(() => { if (!stop) setD(x => x || { ok: false, error: "sin conexión" }); });
+    cargar();
+    const t = setInterval(cargar, ms);
+    return () => { stop = true; clearInterval(t); };
+  }, [ruta]);
+  return d;
+}
+
+const trHoyChile = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date());
+const trMinChile = () => parseInt(new Intl.DateTimeFormat("en-US", { timeZone: "America/Santiago", minute: "2-digit" }).format(new Date()), 10) || 0;
+
+const TR_META_DIA = 12000;   /* meta de ganancia diaria (memoria meta-12k) */
+
+function TrAnuncio({ a, vendo }) {
+  const on = a.en_linea !== false, sin = on && a.sin_saldo, r = a.reco;
   return (
-    <div className={"tr2-anuncio" + (chico ? " chico" : "")}>
-      <div className="tr2-precio"><TrCifras valor={a.precio} /></div>
-      <div className="tr2-puesto">
-        {a.puesto != null ? <b>{a.puesto}º</b> : <b>—</b>}
-        {a.n != null ? "de " + a.n + " en " + (a.etiqueta || "tu tramo") : "sin tramo (falta el mínimo)"}
-        {a.empate && <span className="tr2-etq">empatado</span>}
+    <article className={"tr3-ad " + (vendo ? "vendo" : "compro") + (on ? " on" : " off") + (sin ? " sinsaldo" : "")}>
+      <div className="tr3-ad-top">
+        <span className="tr3-lado">{vendo ? "Vendo" : "Compro"}</span>
+        <span className="tr2-tenue">{a.tramo ? a.tramo + " · " : ""}{a.etiqueta || "sin tramo"}</span>
+        <span className="tr3-estado"><i />{sin ? "Sin saldo" : on ? "Prendido" : "Apagado"}</span>
       </div>
-      <div className="tr2-para1">
-        {a.para_pasar != null && a.lider && <>
-          <span className="tr2-tenue">1º {a.lider.anunciante} {trN(a.lider.precio, 2)}</span><br />
-          Para pasarlo: <b>{trN(a.para_pasar, 2)}</b>{a.pasar_bajo_costo && <span className="tr2-fuerte"> · queda bajo tu costo</span>}</>}
-        {a.para_pasar == null && a.segundo && <>
-          <span className="tr2-tenue">Vas 1º. Atrás: {a.segundo.anunciante} {trN(a.segundo.precio, 2)}</span></>}
-        {a.para_pasar == null && !a.segundo && a.puesto === 1 && <span className="tr2-tenue">Vas 1º, solo en tu tramo</span>}
+      <div className="tr3-ad-mid">
+        <div><div className="tr2-tenue">Tu precio</div><div className="tr3-precio"><TrCifras valor={a.precio} /></div></div>
+        <div className="tr3-puesto">
+          <b className={on && a.puesto === 1 && !a.empate ? "uno" : ""}>{a.puesto != null ? a.puesto + "º" : "—"}</b>
+          <span className="tr2-tenue">{a.n != null ? (on ? "de " + a.n : "si lo prendés, de " + a.n) : ""}{a.empate ? " · empatado" : ""}</span>
+        </div>
       </div>
-      <div className="tr2-quedan">
-        Quedan {trN(a.disponible_usdt)} USDT en este anuncio
-        {a.posicion_libro == null && " · fuera del top-80 del libro"}
-        {a.precio_del_libro && " · precio del libro (repreciaste hace poco)"}
-        {vendo && a.deja_pct != null && <span className={a.deja_pct >= 0 ? "" : "tr2-fuerte"}>
-          {" · "}{a.deja_pct >= 0 ? "deja +" + trN(a.deja_pct, 2) + " % sobre el costo" : "queda " + trN(a.deja_pct, 2) + " % bajo el costo"}</span>}
+      <div className="tr3-rival">
+        {a.lider && <>1º: {a.lider.anunciante} a {trN(a.lider.precio, 2)}</>}
+        {!a.lider && a.segundo && <>Detrás: {a.segundo.anunciante} a {trN(a.segundo.precio, 2)}</>}
+        {vendo && on && a.deja_pct != null && <> · {a.deja_pct >= 0 ? "te deja +" + trN(a.deja_pct, 2) + " % sobre tu costo" : "queda " + trN(a.deja_pct, 2) + " % bajo tu costo"}</>}
+        {on && !sin && a.posicion_libro == null && " · fuera del top-80"}
+        {a.precio_del_libro && " · precio del libro (repreciaste)"}
       </div>
-    </div>
+      {r && <div className={"tr3-reco " + r.tipo}><b>{r.titulo}</b> {r.texto}</div>}
+    </article>
   );
 }
 
@@ -10140,70 +10249,167 @@ function PizarraTR() {
   const d = useTrPoll("/api/pizarra", 20000);
   if (!d) return <section className="tr2-pizarra tr2-cargando">Buscando tus anuncios…</section>;
   if (d.ok === false) return <section className="tr2-pizarra tr2-cargando">No se pudo leer la pizarra ({d.error}). Se reintenta sola.</section>;
-  const v = d.vendo || [], c = d.compro || [], s = d.stock;
-  const lado = (lista, vendo) => (
-    <div className={"tr2-lado " + (vendo ? "vendo" : "compro")}>
-      <header><b>{vendo ? "Vendo USDT" : "Compro USDT"}</b>
-        <span>{lista.length === 0 ? "sin anuncios a la vista" : lista.length + (lista.length === 1 ? " anuncio" : " anuncios")}</span></header>
-      {vendo && s && <div className="tr2-stock">Tu stock: <b>{trN(s.usdt, 2)} USDT</b>, te costaron <b>{trN(s.costo_promedio_clp, 2)}</b> en promedio.<br />
-        Vendiendo sobre <b>{trN(s.vender_sobre, 2)}</b> ganás.</div>}
-      {lista.length === 0 && <div className="tr2-vacio">{d.fuente === "bot" ? "El bot no informa anuncios en línea de este lado." :
-        "No aparecés en el top-80 de este lado. Si tenés anuncio, está más atrás."}</div>}
-      {lista.map((a, i) => <TrAnuncio key={i + "-" + a.precio} a={a} vendo={vendo} chico={i > 0} />)}
-    </div>
-  );
+  const v = (d.vendo || []).map(a => ({ a, vendo: true })), c = (d.compro || []).map(a => ({ a, vendo: false }));
+  const todos = v.concat(c).sort((x, y) => (x.a.en_linea === false) - (y.a.en_linea === false));
+  const nOn = todos.filter(x => x.a.en_linea !== false && !x.a.sin_saldo).length;
+  const nSin = todos.filter(x => x.a.en_linea !== false && x.a.sin_saldo).length, nOff = todos.length - nOn - nSin, s = d.stock, hoy = d.hoy;
+  const g = hoy ? hoy.ganancia_clp : null;
   return (
-    <section className="tr2-pizarra" aria-label="Tus anuncios">
-      <div className="tr2-lados">{lado(v, true)}{lado(c, false)}</div>
-      <div className="tr2-pie">
-        {d.brecha ? <><span>Entre tu venta más barata y tu compra más alta</span><b>{trN(d.brecha.pesos, 2)}</b>
-          <span>pesos por USDT, {trN(d.brecha.pct, 2)} % antes de comisión</span></> : <span>Falta un lado para calcular la brecha.</span>}
-        <span className="tr2-fuente">{d.fuente === "bot" ? "anuncios del bot, hace " + trN(d.bot_edad_min, 0) + " min" :
-          "anuncios leídos del libro" + (d.bot_edad_min != null ? " (el bot no manda hace " + trN(d.bot_edad_min, 0) + " min)" : "")}</span>
+    <section className="tr3" aria-label="Tus anuncios">
+      <header className="tr3-cab"><h2>Tus anuncios</h2>
+        <span className="tr2-tenue"><b className="tr3-verde">{nOn} {nOn === 1 ? "prendido" : "prendidos"}</b>{nSin > 0 ? " · " + nSin + " sin saldo" : ""}{nOff > 0 ? " · " + nOff + (nOff === 1 ? " apagado" : " apagados") : ""}</span></header>
+      {hoy && <div className="tr3-ganancia">
+        <div><span className="tr2-tenue">Hoy vas</span> <b className={g < 0 ? "tr3-rojo" : "tr3-verde"}>{g < 0 ? "−" : "+"}{trN(Math.abs(g))}</b>
+          <span className="tr2-tenue"> pesos{hoy.ordenes != null ? " · " + trN(hoy.ordenes) + " órdenes" : ""} · meta {trN(TR_META_DIA)}</span></div>
+        <div className="tr3-meta chica" role="img" aria-label={"ganancia del día contra la meta de " + trN(TR_META_DIA)}>
+          <i className="hoy" style={{ width: Math.max(0, Math.min(100, g / TR_META_DIA * 100)) + "%" }} /></div>
+      </div>}
+      {s && <div className="tr3-stock"><span className="tr2-tenue">Tu stock</span><b>{trN(s.usdt, 2)} USDT</b>
+        <span className="tr2-tenue">te costaron</span><b>{trN(s.costo_promedio_clp, 2)}</b>
+        <span className="tr2-tenue">· vendiendo sobre</span><b className="tr3-verde">{trN(s.vender_sobre, 2)}</b><span className="tr2-tenue">ganás</span></div>}
+      {todos.length === 0 && <div className="tr3-caja tr2-tenue">{d.fuente === "bot" ? "El bot no informa anuncios." :
+        "No aparecés en el top-80. Si tenés anuncio, está más atrás."}</div>}
+      <div className="tr3-ads">{todos.map((x, i) => <TrAnuncio key={i + "-" + x.a.precio} a={x.a} vendo={x.vendo} />)}</div>
+      <div className="tr3-pie tr2-tenue">
+        {d.brecha ? <>Entre tu venta más barata y tu compra más alta: <b>{trN(d.brecha.pesos, 2)}</b> pesos ({trN(d.brecha.pct, 2)} % antes de comisión). </> : "Falta un lado prendido para calcular la brecha. "}
+        {d.fuente === "bot" ? "Anuncios del bot, hace " + trN(d.bot_edad_min, 0) + " min." :
+          "Anuncios leídos del libro" + (d.bot_edad_min != null ? " (el bot no manda hace " + trN(d.bot_edad_min, 0) + " min)." : ".")}
       </div>
     </section>
   );
 }
 
-function MercadoAhoraTR({ snap }) {
+function MercadoAhoraTR() {
   const r = useTrPoll("/api/ritmo", 60000);
-  const m = useTrPoll("/api/macro", 300000);
-  const ph = (r && r.por_hora) || [], nm = (r && r.normal) || [];
-  const mx = Math.max(1, ...ph, ...nm);
-  const h = r ? r.hora : -1;
-  const des = m && m.desfase;
+  const ok = r && r.ok;
+  const ph = (ok && r.por_hora) || [], nm = (ok && r.normal) || [];
+  const h = ok ? r.hora : -1, min = trMinChile();
+  const f = ok && r.ratio != null ? Math.min(2, Math.max(0.5, r.ratio)) : 1;
+  const proy = nm.map((n, i) => i < h ? null : i === h ? Math.max(ph[i] || 0, min >= 5 ? (ph[i] || 0) * 60 / min : n * f) : n * f);
+  const mx = Math.max(1, ...ph, ...nm, ...proy.map(x => x || 0));
+  const dia = ok ? ph.slice(0, Math.max(0, h)).reduce((s, x) => s + x, 0) + proy.reduce((s, x) => s + (x || 0), 0) : null;
+  const pc = v => (v / mx * 100) + "%";
   return (
-    <section className="tr2-ahora">
-      <header><h3>El mercado ahora</h3>{r && r.ok && <span className="tr2-tenue">{trN(r.ordenes_hoy)} órdenes hoy desde las 0 h</span>}</header>
-      {r && r.ok ? <div className={"tr2-aviso " + r.estado}>
+    <section className="tr3">
+      <header className="tr3-cab"><h2>El mercado ahora</h2></header>
+      {ok ? <div className={"tr2-aviso " + r.estado}>
         <span className="ico">{r.icono}</span>
         <div><b>{r.titulo}</b>{r.ratio != null && <> para un {r.dia_semana}: en la última hora van {trN(r.hoy_60min)} órdenes, lo normal son {trN(r.normal_60min)} ({r.pct > 0 ? "+" : ""}{r.pct} %).</>}
           {r.nota && <small>{r.nota}</small>}</div>
       </div> : <div className="tr2-aviso"><span className="ico">⏳</span><div>{r ? "El contador todavía no tiene datos de hoy." : "Midiendo el ritmo…"}</div></div>}
-      <div className="tr2-ahora-grid">
-        <div>
-          <div className="tr2-tenue">Órdenes por hora</div>
-          <div className="tr2-grafico" role="img" aria-label="órdenes por hora, hoy contra lo normal">
-            {ph.map((v, i) => <div key={i} className={"h" + (i === h ? " en-curso" : i === h - 1 ? " lista" : "")}
-              title={i + " h: " + trN(v) + " (normal " + trN(nm[i]) + ")"}>
-              {i <= h && <i style={{ height: (v / mx * 100) + "%" }} />}
-              <u style={{ bottom: (nm[i] / mx * 100) + "%" }} /></div>)}
-          </div>
-          <div className="tr2-eje"><span>0 h</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
-          <div className="tr2-ley"><span><i />hoy</span><span><u />lo normal un {r ? r.dia_semana : "día así"}</span><span>rayada: hora en curso</span></div>
+      <div className="tr3-caja">
+        <div className="tr3-graf-cab">
+          <div><b>Órdenes por hora</b>{ok && <span className="tr2-tenue"> · van {trN(r.ordenes_hoy)} hoy</span>}</div>
+          {dia != null && <div>Si sigue este ritmo, el día cierra en <b className="tr3-naranja">~{trN(Math.round(dia / 10) * 10)}</b></div>}
         </div>
-        <div>
-          <dl className="tr2-datos">
-            <dt>Dólar formal</dt><dd>{m && m.disponible ? trN(m.usdclp_forex, 2) : "—"}
-              {m && m.usdclp_forex_var_pct != null && <small>{m.usdclp_forex_var_pct > 0 ? "+" : ""}{trN(m.usdclp_forex_var_pct, 2)} % hoy</small>}</dd>
-            <dt>P2P sobre el dólar</dt><dd>{m && m.brecha_pct != null ? trN(m.brecha_pct, 2) + " %" : "—"}</dd>
-            <dt>Brecha del mercado</dt><dd>{snap && snap.spread_pond_pct != null ? trN(snap.spread_pond_pct, 2) + " %" : "—"}
-              {snap && snap.spread_pond_abs != null && <small>{trN(snap.spread_pond_abs, 2)} pesos</small>}</dd>
-          </dl>
-          {des && des.senal && des.senal !== "NEUTRO" && <div className="tr2-senal">
-            <b>{des.senal === "SUBE" ? "↗ El P2P suele subir" : "↘ El P2P suele bajar"} en la hora siguiente.</b> En {des.ventana_min} min el P2P se movió {trN(des.p2p_var_pct, 2)} % y el dólar formal {trN(des.fx_var_pct, 2)} %: el P2P tiende a alcanzarlo.</div>}
+        <div className="tr3-graf" role="img" aria-label="órdenes por hora: hoy, lo normal y adónde llega a este ritmo">
+          {nm.map((n, i) => <div key={i} title={i + " h: " + (i <= h ? trN(ph[i]) : "—") + " · normal " + trN(n) + (proy[i] != null ? " · a este ritmo " + trN(proy[i]) : "")}>
+            {proy[i] != null && <span className="tr3-proy" style={{ height: pc(proy[i]) }} />}
+            {i <= h && <span className={"tr3-hoy" + (i === h ? " ahora" : "")} style={{ height: pc(ph[i] || 0) }} />}
+            <span className="tr3-normal" style={{ bottom: pc(n) }} />
+          </div>)}
+        </div>
+        <div className="tr3-eje">{nm.map((n, i) => <span key={i}>{i % 3 === 0 ? i : ""}</span>)}</div>
+        <div className="tr3-ley">
+          <span><i className="hoy" />Hoy</span><span><i className="ahora" />Hora en curso</span>
+          <span><i className="proy" />Adónde llega a este ritmo</span><span><i className="normal" />Lo normal un {ok ? r.dia_semana : "día así"}</span>
         </div>
       </div>
+    </section>
+  );
+}
+
+function MiDiaTR({ snap }) {
+  const C = useTrPoll("/api/contador", 120000);
+  const m = useTrPoll("/api/macro", 300000);
+  const P = useTrPoll("/api/pizarra", 60000);
+  const mer = C && C.ok ? C.mercado : null, yo = C && C.ok ? C.yo : null, s = P && P.stock;
+  const des = m && m.desfase;
+  return (
+    <section className="tr3-dos">
+      <div className="tr3-caja">
+        <h3>Mercado hoy</h3>
+        <dl className="tr3-dl">
+          <div><dt>Órdenes</dt><dd>{mer ? trN(mer.ordenes) : "—"}</dd></div>
+          <div><dt>Cuentas que operaron</dt><dd>{mer ? trN(mer.cuentas_con_ordenes) : "—"}</dd></div>
+          <div><dt>Dólar formal</dt><dd>{m && m.disponible ? trN(m.usdclp_forex, 2) : "—"}
+            {m && m.usdclp_forex_var_pct != null && <small className={m.usdclp_forex_var_pct < 0 ? "tr3-rojo" : "tr3-verde"}>{m.usdclp_forex_var_pct > 0 ? "+" : ""}{trN(m.usdclp_forex_var_pct, 2)} % hoy</small>}</dd></div>
+          <div><dt>P2P sobre el dólar</dt><dd>{m && m.brecha_pct != null ? trN(m.brecha_pct, 2) + " %" : "—"}</dd></div>
+          <div className="ancho"><dt>Brecha del mercado</dt><dd>{snap && snap.spread_pond_pct != null ? trN(snap.spread_pond_pct, 2) + " %" : "—"}
+            {snap && snap.spread_pond_abs != null && <small>{trN(snap.spread_pond_abs, 2)} pesos</small>}</dd></div>
+        </dl>
+        {des && des.senal && des.senal !== "NEUTRO" && <div className="tr2-senal">
+          <b>{des.senal === "SUBE" ? "↗ El P2P suele subir" : "↘ El P2P suele bajar"} en la hora siguiente.</b> En {des.ventana_min} min el P2P se movió {trN(des.p2p_var_pct, 2)} % y el dólar formal {trN(des.fx_var_pct, 2)} %.</div>}
+      </div>
+      <div className="tr3-caja tr3-yo">
+        <h3>Yo hoy</h3>
+        <dl className="tr3-dl">
+          <div><dt>Órdenes</dt><dd>{yo ? trN(yo.ordenes) : C && C.ok ? "0" : "—"}</dd></div>
+          <div><dt>Puesto del día</dt><dd>{yo ? yo.puesto + "º" : "—"}{yo && mer && <small>de {trN(mer.cuentas_con_ordenes)} cuentas, por órdenes</small>}</dd></div>
+          <div><dt>Tu parte del mercado</dt><dd>{yo && mer && mer.ordenes ? trN(yo.ordenes / mer.ordenes * 100, 2) + " %" : "—"}
+            {yo && mer && <small>{trN(yo.ordenes)} de {trN(mer.ordenes)} órdenes</small>}</dd></div>
+          <div><dt>Ganancia hoy</dt><dd className={P && P.hoy && P.hoy.ganancia_clp < 0 ? "tr3-rojo" : ""}>{P && P.hoy ? trN(P.hoy.ganancia_clp) : "—"}{P && P.hoy ? <small>pesos, del bot</small> : <small>el bot todavía no la manda</small>}</dd></div>
+          <div><dt>Stock ahora</dt><dd>{s ? trN(s.usdt, 2) : "—"}{s && <small>USDT, del bot</small>}</dd></div>
+        </dl>
+        <div className="tr2-tenue">Órdenes del contador del libro (compra y venta juntas, ~97 % de las reales).</div>
+      </div>
+    </section>
+  );
+}
+
+const TR_CONTADOR_DESDE = "2026-12-08";   /* primer dia entero del contador (COL83 subio el 7-dic a la tarde) */
+const TR_PLATA_TIPICO = 2071;   /* mediana de 35 cuentas Plata, 25-oct (base §2.56): NO es el requisito oficial */
+
+function MesTR() {
+  const P = useTrPoll("/api/pizarra", 600000);
+  const nick = P && P.nick ? P.nick : "";
+  const C = useTrPoll3(nick ? "/api/contador/cuenta?nick=" + encodeURIComponent(nick) + "&dias=40" : "", 600000);
+  const M = useTrPoll("/api/merchant", 600000);
+  const hoy = trHoyChile(), mes = hoy.slice(0, 7);
+  const serie = (C && C.ok && C.serie) || [];
+  const llenos = serie.filter(x => x.dia < hoy && x.dia >= TR_CONTADOR_DESDE).slice(-7);
+  const ritmo = llenos.length ? llenos.reduce((s, x) => s + x.ordenes, 0) / llenos.length : null;
+  const proy = ritmo != null ? Math.round(ritmo * 30) : null;
+  const o30 = M && M.vivo ? M.vivo.ordenes_30d : null;
+  const vreq = M && M.requisitos ? M.requisitos.find(x => x.clave === "vol_30d_btc") : null;
+  const vol = vreq && vreq.en_usdt ? vreq.en_usdt.actual : null;
+  const delMes = serie.filter(x => x.dia.slice(0, 7) === mes);
+  const mxD = Math.max(1, ...delMes.map(x => x.ordenes));
+  const tope = Math.max(TR_PLATA_TIPICO, o30 || 0, proy || 0) * 1.1;
+  const pc = v => Math.min(100, v / tope * 100) + "%";
+  const finMes = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate();
+  const quedan = finMes - Number(hoy.slice(8, 10));
+  const nombre = new Intl.DateTimeFormat("es-CL", { month: "long" }).format(new Date(hoy + "T12:00:00"));
+  const falta = proy != null ? TR_PLATA_TIPICO - proy : null;
+  return (
+    <section className="tr3-caja tr3-mes">
+      <header className="tr3-graf-cab"><h3>{nombre.charAt(0).toUpperCase() + nombre.slice(1)}, rumbo a Plata</h3>
+        <span className="tr2-tenue">Binance revisa al cierre del mes y cambia el nivel unos 5 días después · quedan {quedan} días</span></header>
+      <dl className="tr3-dl cuatro">
+        <div><dt>Órdenes en 30 días</dt><dd>{o30 != null ? trN(o30) : "—"}<small>contador de Binance</small></dd></div>
+        <div><dt>Volumen en 30 días</dt><dd>{vol != null ? "~" + trN(vol) : "—"}<small>USDT, estimado</small></dd></div>
+        <div><dt>Tu ritmo</dt><dd>{ritmo != null ? trN(ritmo, 0) : "—"}<small>órdenes por día, últimos {llenos.length} días</small></dd></div>
+        <div><dt>A este ritmo, 30 días</dt><dd className="tr3-naranja">{proy != null ? "~" + trN(proy) : "—"}<small>órdenes</small></dd></div>
+      </dl>
+      <div className="tr3-meta" role="img" aria-label={"órdenes en 30 días contra lo típico de un Plata, " + trN(TR_PLATA_TIPICO)}>
+        {proy != null && <i className="proy" style={{ width: pc(proy) }} />}
+        {o30 != null && <i className="hoy" style={{ width: pc(o30) }} />}
+        <u style={{ left: pc(TR_PLATA_TIPICO) }} />
+      </div>
+      <div className="tr3-meta-ley tr2-tenue">
+        <span><b className="tr3-amarillo">{o30 != null ? trN(o30) : "—"}</b> en 30 días</span>
+        <span className="tr3-naranja">~{proy != null ? trN(proy) : "—"} a este ritmo</span>
+        <span>{trN(TR_PLATA_TIPICO)}: lo típico de un Plata (línea blanca)</span>
+      </div>
+      {falta != null && <div className="tr3-falta">{falta > 0 ?
+        <>Para llegar a lo típico de un Plata faltan <b>~{trN(falta)} órdenes</b> por mes: unas <b>{trN(Math.ceil(falta / 30))} más por día</b>.</> :
+        <>A este ritmo pasás lo típico de un Plata por <b>~{trN(-falta)} órdenes</b>.</>}</div>}
+      {delMes.length > 0 && <div className="tr3-dias">
+        <div className="tr2-tenue">Órdenes por día este mes (contador, desde que existe)</div>
+        <div className="barras">{delMes.map(x => <div key={x.dia} title={x.dia + ": " + x.ordenes}>
+          <i className={x.dia === hoy ? "hoy" : ""} style={{ height: (x.ordenes / mxD * 52) + "px" }} /><span>{Number(x.dia.slice(8, 10))}</span></div>)}</div>
+      </div>}
+      <div className="tr2-tenue tr3-nota">{trN(TR_PLATA_TIPICO)} es la mediana de 35 cuentas Plata medida el 25-oct, no el requisito oficial de Binance.</div>
     </section>
   );
 }
@@ -10290,7 +10496,7 @@ function TrPlegable({ titulo, sub, children }) {
     <div className="cuerpo">{open && children}</div></details>;
 }
 
-window.P2PViews = { CarreraMerchant, PreciosCompactos, EstrategiaRapida, MacroBar, TiempoReal, Historico, Heatmap, PrecioChart, Inteligencia, Backup, RotacionCalc, CrossView, Muros, SystemBar, VolumenBar, VelocidadMercado, AsistenteOperativo, EstrategiaPanel, MiCampania, PlanHoy, InventarioCard, ChipBalance, CalculadoraCruzar, RutinasPanel, PizarraTR, MercadoAhoraTR, CajaTR, EstaHoraTR, TramosTR, LibroTR, TrPlegable };
+window.P2PViews = { CarreraMerchant, PreciosCompactos, EstrategiaRapida, MacroBar, TiempoReal, Historico, Heatmap, PrecioChart, Inteligencia, Backup, RotacionCalc, CrossView, Muros, SystemBar, VolumenBar, VelocidadMercado, AsistenteOperativo, EstrategiaPanel, MiCampania, PlanHoy, InventarioCard, ChipBalance, CalculadoraCruzar, RutinasPanel, PizarraTR, MercadoAhoraTR, CajaTR, EstaHoraTR, TramosTR, LibroTR, TrPlegable, MiDiaTR, MesTR };
 
 </script>
 <script type="text/babel">
@@ -10378,12 +10584,17 @@ function App() {
             brecha), caja y hora, tramos y libro. Lo de antes queda plegado. */}
         {tab === "tr" && beta && (
           <div className="tr2">
+            {/* COL85 (11-dic): Tiempo Real v3, del lienzo aprobado */}
             <V.PizarraTR />
-            <V.MercadoAhoraTR snap={viewSnap} />
-            <section className="tr2-dos"><V.CajaTR /><V.EstaHoraTR /></section>
-            <V.TramosTR />
-            <V.LibroTR snap={snap} />
+            <V.MercadoAhoraTR />
+            <V.MiDiaTR snap={viewSnap} />
+            <V.MesTR />
+            <section className="tr2-dos"><V.EstaHoraTR /><V.CajaTR /></section>
             <div className="tr2-mas">
+              <V.TrPlegable titulo="Quién va primero en cada tramo" sub="todos los tramos, compra y venta">
+                <V.TramosTR /></V.TrPlegable>
+              <V.TrPlegable titulo="El libro en vivo" sub="los primeros de cada lado">
+                <V.LibroTR snap={snap} /></V.TrPlegable>
               <V.TrPlegable titulo="Asistente y calculadora para cruzar" sub="precio de flujo, presión, ¿conviene cruzar?">
                 <V.AsistenteOperativo /><V.CalculadoraCruzar /></V.TrPlegable>
               <V.TrPlegable titulo="Velocidad del mercado" sub="gráficos de las últimas 12 h">
@@ -19098,7 +19309,30 @@ def pizarra_validar_bot(cuerpo, ahora_utc=None):
         if com is None or not (Decimal(0) <= com < Decimal(5)):
             return None, "stock.comision_venta_pct obligatorio, en % (0.16 = 0,16 %)"
         stock = {"usdt": str(usdt), "costo_promedio_clp": str(costo), "comision_venta_pct": str(com)}
-    return {"ts": t, "anuncios": anuncios, "stock": stock}, None
+    hoy = None
+    h = cuerpo.get("hoy")
+    if h is not None:
+        # COL85: lo que el bot va contando del dia (pedido de Sebastian 12-dic)
+        if not isinstance(h, dict):
+            return None, "hoy tiene que ser un objeto"
+        gan = _piz_dec(h.get("ganancia_clp"))
+        if gan is None or not (Decimal(-100000000) <= gan <= Decimal(100000000)):
+            return None, "hoy.ganancia_clp falta o fuera de rango"
+        try:
+            n_ord = int(h.get("ordenes")) if h.get("ordenes") is not None else None
+        except (TypeError, ValueError):
+            return None, "hoy.ordenes tiene que ser un entero"
+        if n_ord is not None and not (0 <= n_ord <= 5000):
+            return None, "hoy.ordenes fuera de rango"
+        vend, comp = _piz_dec(h.get("usdt_vendido")), _piz_dec(h.get("usdt_comprado"))
+        for nombre, v in (("usdt_vendido", vend), ("usdt_comprado", comp)):
+            if v is not None and not _piz_rango(v, 0, 10000000):
+                return None, f"hoy.{nombre} fuera de rango"
+        dia = str(h.get("dia") or "")[:10] or None
+        hoy = {"ganancia_clp": str(gan), "ordenes": n_ord, "dia": dia,
+               "usdt_vendido": str(vend) if vend is not None else None,
+               "usdt_comprado": str(comp) if comp is not None else None}
+    return {"ts": t, "anuncios": anuncios, "stock": stock, "hoy": hoy}, None
 
 
 def pizarra_equilibrio(costo, com_pct):
@@ -19136,34 +19370,52 @@ def pizarra_armar(libro_c, libro_v, nick, filtros, bot=None, ahora_utc=None):
     for lado, filas, vendo in (("vendo", libro_c or [], True), ("compro", libro_v or [], False)):
         mios_libro = [a for a in filas if _piz_es_mio(a, nick)]
         if fresco:
-            base = [{"precio": a["precio"], "min": a["min_clp"], "disponible": a["disponible_usdt"]}
-                    for a in bot.get("anuncios") or [] if a["lado"] == lado and a.get("en_linea", True)]
+            # COL85: tambien los apagados (se muestran marcados); los prendidos se emparejan primero
+            base = [{"precio": a["precio"], "min": a["min_clp"], "disponible": a["disponible_usdt"],
+                     "en_linea": a.get("en_linea", True)}
+                    for a in bot.get("anuncios") or [] if a["lado"] == lado]
+            base.sort(key=lambda b: not b["en_linea"])
         else:
-            base = [{"precio": a.get("precio"), "min": a.get("min_orden"), "disponible": a.get("disponible")}
-                    for a in mios_libro]
-        libres = list(mios_libro)       # cada fila del libro se empareja una sola vez
-        for b in base:
-            p, mn = _piz_dec(b["precio"]), _piz_dec(b["min"])
-            mismo_min = lambda a: (mn is not None and _piz_dec(a.get("min_orden")) is not None  # noqa: E731
-                                   and abs(_piz_dec(a.get("min_orden")) - mn) <= 1)
-            par = next((a for a in libres if _piz_dec(a.get("precio")) == p and mismo_min(a)), None)
-            del_libro = False
-            if par is None and fresco:
-                # el bot puede tener hasta 10 min; el libro ~2. Si el libro tiene un
-                # anuncio tuyo con el mismo minimo y otro precio, repreciaste: manda el libro.
-                par = next((a for a in libres if mismo_min(a)), None)
+            base = [{"precio": a.get("precio"), "min": a.get("min_orden"), "disponible": a.get("disponible"),
+                     "en_linea": True} for a in mios_libro]
+        # COL85 (revisor-trading): emparejamiento en pasadas, prendidos primero.
+        # 1) precio exacto y mismo minimo; 2) solo con el bot fresco, mismo minimo
+        # y otro precio (repreciaste: manda el libro). Cada fila una sola vez.
+        libres = list(mios_libro)
+        pares, del_libro = [None] * len(base), [False] * len(base)
+        for exacto in ((True, False) if fresco else (True,)):
+            for k, b in enumerate(base):
+                if pares[k] is not None:
+                    continue
+                p, mn = _piz_dec(b["precio"]), _piz_dec(b["min"])
+                par = next((a for a in libres if _piz_dec(a.get("min_orden")) is not None and mn is not None
+                            and abs(_piz_dec(a.get("min_orden")) - mn) <= 1
+                            and (not exacto or _piz_dec(a.get("precio")) == p)), None)
                 if par is not None:
-                    p = _piz_dec(par.get("precio"))
-                    del_libro = True
+                    libres.remove(par)
+                    pares[k] = par
+                    del_libro[k] = _piz_dec(par.get("precio")) != p
+        for k, b in enumerate(base):
+            par = pares[k]
+            p, mn = _piz_dec(b["precio"]), _piz_dec(b["min"])
             if par is not None:
-                libres.remove(par)
+                p = _piz_dec(par.get("precio"))
+            disp = _piz_dec(b["disponible"]) or Decimal(0)
+            en_linea = bool(b["en_linea"] or par is not None)
             fila = {"precio": _piz_out(p), "min_clp": _piz_out(mn),
-                    "disponible_usdt": _piz_out(_piz_dec(b["disponible"]) or Decimal(0)),
+                    "disponible_usdt": _piz_out(disp),
                     "posicion_libro": par.get("posicion") if par is not None else None,
-                    "precio_del_libro": del_libro}
+                    "precio_del_libro": del_libro[k],
+                    # si el libro lo muestra, esta prendido aunque el bot diga que no
+                    "en_linea": en_linea,
+                    # Binance lo da en linea pero lo que queda no llega a su propio minimo:
+                    # no sale en el libro porque nadie lo puede tomar (sesion del bot, 12-dic)
+                    "sin_saldo": bool(en_linea and par is None and p is not None and mn is not None
+                                      and disp * p < mn)}
             fila.update(pizarra_puesto(p, mn, filas, nick, vendo, filtros))
             out[lado].append(fila)
         out[lado].sort(key=lambda x: (x["precio"] is None, x["precio"] or 0), reverse=not vendo)
+        out[lado].sort(key=lambda x: (not x["en_linea"], x["sin_saldo"]))   # COL85: prendidos primero (sort estable)
     if fresco and bot.get("stock"):
         s = bot["stock"]
         eq = pizarra_equilibrio(s["costo_promedio_clp"], s["comision_venta_pct"])
@@ -19178,13 +19430,19 @@ def pizarra_armar(libro_c, libro_v, nick, filtros, bot=None, ahora_utc=None):
             if f.get("para_pasar") is not None and eq is not None:
                 # el precio sugerido para pasar al 1º puede quedar bajo tu costo
                 f["pasar_bajo_costo"] = Decimal(str(f["para_pasar"])) < eq
-    pv = [f["precio"] for f in out["vendo"] if f["precio"]]
-    pc = [f["precio"] for f in out["compro"] if f["precio"]]
+    if fresco and bot.get("hoy"):
+        h = bot["hoy"]
+        out["hoy"] = {"ganancia_clp": _piz_out(Decimal(h["ganancia_clp"])), "ordenes": h.get("ordenes"),
+                      "dia": h.get("dia"),
+                      "usdt_vendido": _piz_out(Decimal(h["usdt_vendido"])) if h.get("usdt_vendido") else None,
+                      "usdt_comprado": _piz_out(Decimal(h["usdt_comprado"])) if h.get("usdt_comprado") else None}
+    pv = [f["precio"] for f in out["vendo"] if f["precio"] and f["en_linea"] and not f["sin_saldo"]]
+    pc = [f["precio"] for f in out["compro"] if f["precio"] and f["en_linea"] and not f["sin_saldo"]]
     if pv and pc:
         v, c = Decimal(str(min(pv))), Decimal(str(max(pc)))
         b = v - c
         out["brecha"] = {"pesos": _piz_out(b), "pct": _piz_out((b / c * 100).quantize(PIZARRA_CENTAVO))}
-    return out
+    return pizarra_recos(out)
 
 
 _pizarra_tabla_ok = False
@@ -19225,7 +19483,7 @@ def _pizarra_leer_bot():
             return None
         d = _piz_json.loads(r["cuerpo"])
         return {"ts": r["ts"], "recibido": r["recibido"], "anuncios": d.get("anuncios") or [],
-                "stock": d.get("stock")}
+                "stock": d.get("stock"), "hoy": d.get("hoy")}
     except Exception as e:
         print(f"[PIZARRA leer] {e}")
         return None
@@ -19267,14 +19525,14 @@ def api_mis_anuncios():
                                WHERE mis_anuncios_bot.ts < EXCLUDED.ts
                                   OR mis_anuncios_bot.ts > mis_anuncios_bot.recibido + INTERVAL '2 minutes'""",
                             (datos["ts"], ahora, _piz_json.dumps({"anuncios": datos["anuncios"],
-                                                                  "stock": datos["stock"]})))
+                                                                  "stock": datos["stock"], "hoy": datos["hoy"]})))
                 guardado = cur.rowcount == 1
             conn.commit()
     except Exception as e:
         print(f"[PIZARRA POST] {e}")
         return jsonify({"ok": False, "error": str(e)[:200]}), 500
     return jsonify({"ok": True, "guardado": guardado, "anuncios": len(datos["anuncios"]),
-                    "con_stock": datos["stock"] is not None,
+                    "con_stock": datos["stock"] is not None, "con_hoy": datos["hoy"] is not None,
                     "nota": None if guardado else "habia una foto igual o mas nueva: no se piso"})
 
 
@@ -19383,6 +19641,113 @@ def api_ritmo():
     return jsonify({"ok": True, "dia": hoy.isoformat(), "dia_semana": RITMO_DIAS[hoy.weekday()],
                     "hora": ahora.hour, "por_hora": por_hora, "normal": normal, "normal_fuente": fuente,
                     "ordenes_hoy": sum(por_hora), **est})
+
+
+
+# ── RECOMENDACION POR ANUNCIO (COL85) ─────────────────────────
+# Pedido de Sebastian (11-dic, Tiempo Real v3): cada anuncio dice que hacer en
+# una linea. Regla de REGLAS_VIGENTES §1: "pasa al 1º cuando te cuesta menos de
+# un cuarto de lo que deja la vuelta; si cuesta mas, quedate 2º; 3º o peor es
+# estar apagado". La vuelta cuesta 0,29 % del precio (§2).
+PIZARRA_VUELTA_COM = Decimal("0.0029")
+
+
+def _piz_fmt(v, dec=2):
+    """Decimal a texto chileno: 1046.32 -> '1.046,32'."""
+    q = Decimal(str(v)).quantize(Decimal(1).scaleb(-dec), rounding=ROUND_FLOOR)
+    return f"{q:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def pizarra_deja_vuelta(precio, vendo, ref_venta, ref_compra, stock):
+    """Pesos por USDT que deja la vuelta con este anuncio, hacia ABAJO.
+    Vendo: contra el costo del stock (ya trae la comision de compra), o contra
+    mi compra prendida mas alta. Compro: contra mi venta prendida mas barata."""
+    p = Decimal(str(precio))
+    if vendo:
+        if stock:
+            com = Decimal(stock["comision_venta_pct"]) / Decimal(100)
+            d = p * (Decimal(1) - com) - Decimal(stock["costo_promedio_clp"])
+        elif ref_compra is not None:
+            d = p - ref_compra - p * PIZARRA_VUELTA_COM
+        else:
+            return None
+    else:
+        if ref_venta is None:
+            return None
+        d = ref_venta - p - ref_venta * PIZARRA_VUELTA_COM
+    return d.quantize(PIZARRA_CENTAVO, rounding=ROUND_FLOOR)
+
+
+def pizarra_reco(f, vendo, deja, eq=None):
+    """{tipo, titulo, texto} para un anuncio ya armado por pizarra_armar."""
+    p = Decimal(str(f["precio"])) if f.get("precio") is not None else None
+    if not f.get("en_linea", True):
+        if f.get("puesto"):
+            return {"tipo": "apagado", "titulo": "Apagado.",
+                    "texto": f"Prendido irías {f['puesto']}º de {f['n']}."}
+        return {"tipo": "apagado", "titulo": "Apagado.", "texto": "No compite."}
+    if f.get("sin_saldo"):
+        clp = Decimal(str(f["disponible_usdt"])) * p if p is not None else Decimal(0)
+        return {"tipo": "sinsaldo", "titulo": "Sin saldo para el mínimo.",
+                "texto": f"Quedan {_piz_fmt(f['disponible_usdt'])} USDT (≈ ${_piz_fmt(clp, 0)}) y el mínimo es "
+                         f"${_piz_fmt(f['min_clp'], 0)}: no aparece en el libro. Recargalo o bajá el mínimo."}
+    if p is None or f.get("puesto") is None:
+        return None
+    if deja is not None and deja <= 0:
+        return {"tipo": "no", "titulo": "La vuelta no deja.",
+                "texto": f"Hoy queda en {_piz_fmt(deja)} por USDT"
+                         + (": pasar al 1º la empeora." if f.get("para_pasar") is not None else ": revisá el precio.")}
+    if f["puesto"] == 1 and not f.get("empate"):
+        s = f.get("segundo")
+        if not s:
+            return {"tipo": "ok", "titulo": "Vas 1º.", "texto": "Solo en tu tramo."}
+        sp = Decimal(str(s["precio"]))
+        lim = sp - PIZARRA_CENTAVO if vendo else sp + PIZARRA_CENTAVO
+        if (lim > p) if vendo else (lim < p):
+            return {"tipo": "subir" if vendo else "bajar", "titulo": "Podés subir." if vendo else "Podés bajar.",
+                    "texto": f"Hasta {_piz_fmt(lim)} seguís 1º (el 2º, {s['anunciante']}, está a {_piz_fmt(sp)})."}
+        return {"tipo": "ok", "titulo": "Vas 1º.", "texto": f"Pegado al 2º, {s['anunciante']} a {_piz_fmt(sp)}."}
+    if f.get("para_pasar") is None:
+        return None
+    pp = Decimal(str(f["para_pasar"]))
+    cuesta = abs(pp - p)
+    if vendo and f.get("pasar_bajo_costo"):
+        return {"tipo": "no", "titulo": "No lo pases.",
+                "texto": f"Para ir 1º habría que vender a {_piz_fmt(pp)}, bajo tu costo ({_piz_fmt(eq)})."}
+    if deja is None:
+        return {"tipo": "info", "titulo": "Para ir 1º:",
+                "texto": f"{_piz_fmt(pp)} ({'bajar' if vendo else 'subir'} {_piz_fmt(cuesta)})."}
+    if cuesta * 4 < deja:
+        return {"tipo": "pasar", "titulo": "Pasalo.",
+                "texto": f"A {_piz_fmt(pp)} vas 1º. Cuesta {_piz_fmt(cuesta)} y la vuelta deja {_piz_fmt(deja)}."}
+    if f["puesto"] == 1:        # 1º empatado y pasar no conviene
+        return {"tipo": "quedate", "titulo": "Quedate empatado.",
+                "texto": f"Desempatar cuesta {_piz_fmt(cuesta)}, más de un cuarto de lo que deja la vuelta ({_piz_fmt(deja)})."}
+    if f["puesto"] == 2:
+        return {"tipo": "quedate", "titulo": "Quedate 2º.",
+                "texto": f"Pasar cuesta {_piz_fmt(cuesta)}, más de un cuarto de lo que deja la vuelta ({_piz_fmt(deja)})."}
+    return {"tipo": "ojo", "titulo": f"{f['puesto']}º rinde como apagado.",
+            "texto": f"Pasar al 1º cuesta {_piz_fmt(cuesta)} y la vuelta deja {_piz_fmt(deja)}. Buscá el 2º en el libro."}
+
+
+def pizarra_recos(out):
+    """Agrega deja_vuelta y reco a cada anuncio de la pizarra (COL85)."""
+    activo = lambda f: f.get("en_linea", True) and not f.get("sin_saldo") and f.get("precio")  # noqa: E731
+    on_v = [Decimal(str(f["precio"])) for f in out["vendo"] if activo(f)]
+    on_c = [Decimal(str(f["precio"])) for f in out["compro"] if activo(f)]
+    ref_venta, ref_compra = (min(on_v) if on_v else None), (max(on_c) if on_c else None)
+    s = out.get("stock")
+    stock = ({"comision_venta_pct": str(s["comision_venta_pct"]), "costo_promedio_clp": str(s["costo_promedio_clp"])}
+             if s else None)
+    eq = Decimal(str(s["vender_sobre"])) if s and s.get("vender_sobre") is not None else None
+    for lado, vendo in (("vendo", True), ("compro", False)):
+        for f in out[lado]:
+            deja = (pizarra_deja_vuelta(f["precio"], vendo, ref_venta, ref_compra, stock)
+                    if f.get("precio") is not None else None)
+            f["deja_vuelta"] = _piz_out(deja) if deja is not None else None
+            f["reco"] = pizarra_reco(f, vendo, deja, eq)
+    return out
+
 
 # ── FIN PIZARRA Y RITMO (COL84) ──
 
