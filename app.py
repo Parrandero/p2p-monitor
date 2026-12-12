@@ -19,7 +19,7 @@ SANTIAGO_TZ = ZoneInfo("America/Santiago")
 
 # Version del codigo: se expone en /api/version y en el pie del dashboard, para
 # confirmar de un vistazo QUE version esta corriendo en Railway tras un deploy.
-VERSION       = "COL85"
+VERSION       = "COL86"
 VERSION_FECHA = "2026-12-12"
 
 config = {
@@ -3956,6 +3956,25 @@ html[data-beta="1"] body { font-variant-numeric: tabular-nums; }
 .tr3-ganancia b { font-size: 28px; font-weight: 700; font-stretch: 85%; }
 .tr3-meta.chica { height: 8px; margin: 0; }
 @media (max-width: 760px) { .tr3-graf { height: 170px; gap: 2px; } .tr3-dl dd { font-size: 22px; } .tr3-precio, .tr3-puesto b { font-size: 28px; } }
+/* COL86: posiciones del tramo */
+.tr3-tabla { display: flex; flex-direction: column; gap: 10px; }
+.tr3-tabla-boton { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: var(--bg-2); color: var(--text); font: inherit; font-weight: 650; cursor: pointer; text-align: left; }
+.tr3-tabla-boton:hover { background: #363c45; }
+.tr3-tabla-boton:focus-visible { outline: 2px solid #f0b90b; outline-offset: 2px; }
+.tr3-tabla-cuerpo { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line); padding-top: 10px; }
+.tr3-tfila { display: grid; grid-template-columns: 28px 5px minmax(0,1fr) 78px 62px 62px; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--bg-2); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.tr3-tfila > span:nth-child(n+4) { text-align: right; }
+.tr3-tfila .pos { font-weight: 800; text-align: center; border-radius: 4px; background: #eaecef; color: #0b0e11; }
+.tr3-tfila .franja { width: 5px; height: 20px; border-radius: 2px; background: #5e6673; }
+.tr3-tfila .nick { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr3-tfila .gap { font-weight: 700; } .tr3-tfila .int { opacity: .8; }
+.tr3-tfila.cab { background: transparent; font-size: 11.5px; color: var(--text-3); font-weight: 600; padding-top: 0; padding-bottom: 2px; }
+.tr3-tfila.yo { background: #f0b90b; color: #0b0e11; }
+.tr3-tfila.yo .pos { background: #0b0e11; color: #f0b90b; } .tr3-tfila.yo .franja { background: #0b0e11; } .tr3-tfila.yo .nick { font-weight: 800; }
+.tr3-tfila.meta { background: transparent; border: 1.5px dashed #f0b90b; color: #f0b90b; font-weight: 650; }
+.tr3-tfila.meta .franja { background: #f0b90b; }
+.tr3-tfila.salto { background: transparent; padding: 0 8px; color: var(--text-3); }
+@media (max-width: 760px) { .tr3-tfila { grid-template-columns: 24px 4px minmax(0,1fr) 70px 54px 54px; gap: 6px; font-size: 13.5px; } }
 </style>
 </head>
 <body>
@@ -10241,7 +10260,38 @@ function TrAnuncio({ a, vendo }) {
         {a.precio_del_libro && " · precio del libro (repreciaste)"}
       </div>
       {r && <div className={"tr3-reco " + r.tipo}><b>{r.titulo}</b> {r.texto}</div>}
+      {a.tabla && a.tabla.length > 0 && <TrTabla a={a} vendo={vendo} />}
     </article>
+  );
+}
+
+function TrTabla({ a, vendo }) {
+  /* COL86: posiciones del tramo, plegable; abierta/cerrada se guarda por lado + minimo */
+  const guardaEn = "p2p_tabla_abierta_" + (vendo ? "v" : "c") + "_" + Math.round(a.min_clp || 0);
+  const [abierta, setAbierta] = React.useState(() => { try { return localStorage.getItem(guardaEn) === "1"; } catch (e) { return false; } });
+  const cambiar = () => { const n = !abierta; setAbierta(n); try { localStorage.setItem(guardaEn, n ? "1" : "0"); } catch (e) { /* sin almacenamiento */ } };
+  const m = a.meta;
+  return (
+    <div className="tr3-tabla">
+      <button type="button" className="tr3-tabla-boton" aria-expanded={abierta} onClick={cambiar}>
+        <span>{abierta ? "Ocultar posiciones" : "Ver posiciones del tramo"}</span>
+        <span className="tr2-tenue">{a.resumen}</span>
+      </button>
+      {abierta && <div className="tr3-tabla-cuerpo" role="table" aria-label="posiciones del tramo">
+        <div className="tr3-tfila cab" role="row"><span>P</span><span /><span>Anunciante</span><span>Precio</span><span>Al 1º</span><span>Al de adelante</span></div>
+        {m && <div className="tr3-tfila meta" role="row"><span /><span className="franja" /><span>Para ir 1º</span><span>{trN(m.precio, 2)}</span>
+          <span>{(m.mover > 0 ? "+" : "−") + trN(Math.abs(m.mover), 2)}</span><span /></div>}
+        {a.tabla.map(f => <React.Fragment key={f.pos}>
+          {f.salto && <div className="tr3-tfila salto" role="row"><span /><span /><span>…</span><span /><span /><span /></div>}
+          <div className={"tr3-tfila" + (f.yo ? " yo" : "")} role="row">
+            <span className="pos">{f.pos}</span><span className="franja" />
+            <span className="nick">{f.yo ? "Tú" : f.anunciante}</span>
+            <span>{trN(f.precio, 2)}</span>
+            <span className="gap">{f.al_1 == null ? "Líder" : "+" + trN(f.al_1, 2)}</span>
+            <span className="int">{f.al_ant == null ? "" : "+" + trN(f.al_ant, 2)}</span>
+          </div></React.Fragment>)}
+      </div>}
+    </div>
   );
 }
 
@@ -19202,7 +19252,8 @@ def pizarra_puesto(precio, minimo, filas, nick, vendo, filtros):
     clave = _tramo_de(float(mn)) if mn is not None and mn > 0 else None  # float-ok: umbral/clasificacion, no es dinero que se calcule
     etiqueta = next((e for _, _, c, e in TRAMOS_MINIMO if c == clave), None)
     out = {"tramo": clave, "etiqueta": etiqueta, "puesto": None, "n": None,
-           "lider": None, "para_pasar": None, "empate": False, "segundo": None}
+           "lider": None, "para_pasar": None, "empate": False, "segundo": None,
+           "tabla": [], "meta": None, "resumen": None}
     if p is None or clave is None:
         return out
     rivales = []
@@ -19230,7 +19281,39 @@ def pizarra_puesto(precio, minimo, filas, nick, vendo, filtros):
             out["para_pasar"] = _piz_out(paso)
         else:
             out["segundo"] = rival
+    # COL86: tabla de posiciones del tramo (pedido 12-dic). Distancias en pesos por
+    # USDT, siempre positivas = cuanto mas atras esta esa fila (como en la tele).
+    k = len(delante)
+    lista = [(pa, al.get("anunciante"), False) for pa, al in rivales]
+    lista.insert(k, (p, None, True))      # ante un empate vas primero (puesto = 1 + estrictamente mejores)
+    if len(lista) <= PIZARRA_TABLA_MAX:
+        idx = list(range(len(lista)))
+    else:
+        idx = sorted(set(range(3)) | set(range(max(0, k - 2), min(len(lista), k + 3))))
+    previo = None
+    for i in idx:
+        pi, quien, yo = lista[i]
+        out["tabla"].append({
+            "pos": i + 1, "anunciante": quien, "yo": yo, "precio": _piz_out(pi),
+            "al_1": _piz_out(abs(pi - lista[0][0])) if i > 0 else None,
+            "al_ant": _piz_out(abs(pi - lista[i - 1][0])) if i > 0 else None,
+            "salto": previo is not None and i != previo + 1})
+        previo = i
+    if out["para_pasar"] is not None:
+        pp = Decimal(str(out["para_pasar"]))
+        out["meta"] = {"precio": out["para_pasar"], "mover": _piz_out(pp - p)}
+    if not rivales:
+        out["resumen"] = "solo en el tramo"
+    elif out["empate"] and not delante:
+        out["resumen"] = "empatado con el 1º"
+    elif not delante:
+        out["resumen"] = f"{_piz_fmt(abs(rivales[0][0] - p))} de ventaja"
+    else:
+        out["resumen"] = f"a {_piz_fmt(abs(p - rivales[0][0]))} del 1º"
     return out
+
+
+PIZARRA_TABLA_MAX = 8
 
 
 PIZARRA_MAX_ANUNCIOS = 50
